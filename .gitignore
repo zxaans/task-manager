@@ -1,0 +1,45 @@
+# ============ task-manager 项目 Git 忽略规则 ============
+# 重要：gitignore 不支持行内注释，# 号必须独占一行才生效
+# 所有中文说明都写在单独的注释行里
+
+# ---- Maven 构建产物（每次编译重新生成，不入库）----
+target/
+
+# ---- 打包产物 ----
+*.jar
+*.war
+*.class
+
+# ---- 运行日志（每次启动都会变，不入库）----
+logs/
+*.log
+nohup.out
+
+# ---- IntelliJ IDEA 配置（每台机器不同，不入库）----
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# ---- Eclipse 配置 ----
+.classpath
+.project
+.settings/
+
+# ---- VS Code 配置 ----
+.vscode/
+
+# ---- 操作系统生成的文件（无意义）----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 敏感信息（绝不入库）----
+*.env
+application-local.yml
+
+# ---- 临时文件 ----
+*.tmp
+*.bak
+*.swp

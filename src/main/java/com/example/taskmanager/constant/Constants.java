@@ -1,0 +1,90 @@
+package com.example.taskmanager.constant;
+
+/**
+ * 系统常量类
+ * 集中管理所有魔法数字、字符串常量，避免硬编码分散在业务代码中
+ * 修改常量只需改这里，便于维护
+ */
+public class Constants {
+
+    /**
+     * HTTP 状态码
+     */
+    public static class HttpStatus {
+        public static final int OK = 200;                    // 成功
+        public static final int CREATED = 201;               // 创建成功
+        public static final int BAD_REQUEST = 400;           // 请求参数错误
+        public static final int UNAUTHORIZED = 401;          // 未授权
+        public static final int FORBIDDEN = 403;             // 禁止访问
+        public static final int NOT_FOUND = 404;             // 资源不存在
+        public static final int CONFLICT = 409;              // 资源冲突
+        public static final int INTERNAL_ERROR = 500;        // 服务器内部错误
+    }
+
+    /**
+     * 业务错误码
+     * 约定：1xxxx 为通用错误，2xxxx 为任务相关错误
+     */
+    public static class ErrorCode {
+        // 通用错误 10000-19999
+        public static final int SUCCESS = 0;                 // 成功
+        public static final int PARAM_ERROR = 10001;         // 参数校验失败
+        public static final int NOT_FOUND = 10002;           // 资源不存在
+        public static final int SYSTEM_ERROR = 19999;        // 系统内部错误
+
+        // 任务相关错误 20000-29999
+        public static final int TASK_NOT_FOUND = 20001;      // 任务不存在
+        public static final int TASK_STATUS_INVALID = 20002; // 任务状态非法
+        public static final int TASK_TITLE_EMPTY = 20003;    // 任务标题不能为空
+    }
+
+    /**
+     * 任务状态常量
+     * 使用整型存储，数据库存数字，代码用常量，避免魔法数字
+     */
+    public static class TaskStatus {
+        public static final int TODO = 0;       // 待办
+        public static final int DOING = 1;      // 进行中
+        public static final int DONE = 2;       // 已完成
+
+        /**
+         * 校验状态是否合法
+         * @param status 状态值
+         * @return true=合法 false=非法
+         */
+        public static boolean isValid(int status) {
+            return status == TODO || status == DOING || status == DONE;
+        }
+
+        /**
+         * 获取状态描述
+         * @param status 状态值
+         * @return 状态中文描述
+         */
+        public static String getDesc(int status) {
+            switch (status) {
+                case TODO: return "待办";
+                case DOING: return "进行中";
+                case DONE: return "已完成";
+                default: return "未知";
+            }
+        }
+    }
+
+    /**
+     * 分页默认参数
+     */
+    public static class Page {
+        public static final int DEFAULT_PAGE_NUM = 1;      // 默认页码
+        public static final int DEFAULT_PAGE_SIZE = 10;    // 默认每页条数
+        public static final int MAX_PAGE_SIZE = 100;       // 最大每页条数
+    }
+
+    /**
+     * 通用字符串常量
+     */
+    public static class Str {
+        public static final String EMPTY = "";             // 空字符串
+        public static final String UNKNOWN = "未知";       // 未知描述
+    }
+}

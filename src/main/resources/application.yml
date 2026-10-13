@@ -1,0 +1,92 @@
+# Spring Boot 应用配置文件
+# 使用 YAML 格式，层次结构清晰，支持环境隔离
+
+# 应用基础配置
+spring:
+  application:
+    name: task-manager                        # 应用名称，用于注册中心、日志标识
+
+  # 数据源配置（使用 Druid 连接池）
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver   # MySQL 8.0+ 驱动类
+    url: jdbc:mysql://localhost:3306/task_manager?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root                                # 请修改为你的 MySQL 用户名
+    password: <REDACTED>                              # 请修改为你的 MySQL 密码
+    type: com.alibaba.druid.pool.DruidDataSource  # 使用 Druid 连接池
+
+    # Druid 连接池详细配置
+    druid:
+      initial-size: 5                             # 初始化连接数
+      min-idle: 5                                 # 最小空闲连接数
+      max-active: 20                              # 最大活跃连接数
+      max-wait: 60000                             # 获取连接最大等待时间（毫秒）
+      time-between-eviction-runs-millis: 60000    # 配置间隔多久才进行一次检测，检测需要关闭的空闲连接
+      min-evictable-idle-time-millis: 300000      # 连接在池中最小生存时间
+      validation-query: SELECT 1                  # 用来检测连接是否有效的 SQL
+      test-while-idle: true                       # 申请连接时不检测，空闲时检测
+      test-on-borrow: false                       # 申请连接时不检测
+      test-on-return: false                       # 归还连接时不检测
+      pool-prepared-statements: true              # 是否缓存 PreparedStatement
+      max-pool-prepared-statement-per-connection-size: 20  # 每个连接缓存的 PreparedStatement 数量
+      filters: stat,wall,slf4j                     # 配置监控统计、SQL 防火墙、日志（必须用 slf4j，Spring Boot 3 没有 log4j2 依赖）
+      connection-properties: druid.stat.mergeSql=true;druid.stat.slowSqlMillis=5000  # 慢 SQL 记录
+
+# MyBatis-Plus 配置（顶级键，不能缩进）
+# 注意：本项目没有 spring.mybatis 段，那是 mybatis-spring-boot-starter 的前缀
+# 用 mybatis-plus-spring-boot3-starter 只认 mybatis-plus 前缀
+mybatis-plus:
+  type-aliases-package: com.example.taskmanager.entity  # 实体类别名包，简化 XML 中 resultType 写法
+  mapper-locations: classpath:mapper/*.xml        # Mapper XML 路径
+  configuration:
+    map-underscore-to-camel-case: true            # 驼峰命名映射（数据库下划线转 Java 驼峰）
+    cache-enabled: true                           # 开启二级缓存
+    use-generated-keys: true                      # 使用数据库自增主键
+    default-statement-timeout: 30                 # 语句超时时间（秒）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # SQL 打印到控制台
+  global-config:
+    db-config:
+      id-type: auto                               # 主键策略：自增
+      logic-delete-field: deleted                 # 逻辑删除字段名（预留）
+      logic-delete-value: 1                       # 逻辑删除值
+      logic-not-delete-value: 0                   # 逻辑未删除值
+      insert-strategy: not_null                   # 插入策略：非空字段才插入
+      update-strategy: not_null                   # 更新策略：非空字段才更新
+      where-strategy: not_null                    # 条件策略：非空字段才作为条件
+
+# 服务器配置
+server:
+  port: 8080                                      # 应用端口
+  servlet:
+    context-path: /api                            # 统一 API 前缀，所有接口以 /api 开头
+
+# 日志配置
+logging:
+  level:
+    com.example.taskmanager: DEBUG                # 本项目包日志级别
+    org.springframework.web: INFO                 # Spring Web 日志级别
+    org.mybatis: DEBUG                            # MyBatis SQL 日志级别
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"  # 控制台输出格式
+  file:
+    name: logs/task-manager.log                   # 日志文件路径
+    max-size: 100MB                               # 单个日志文件最大大小
+    max-history: 30                               # 保留天数
+
+# SpringDoc OpenAPI 配置
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /doc.html
+    tags-sorter: alpha
+    operations-sorter: alpha
+
+# 自定义业务配置
+task:
+  page:
+    default-size: 10                              # 默认分页大小
+    max-size: 100                                 # 最大分页大小
+  status:
+    todo: 0                                       # 待办状态码
+    doing: 1                                      # 进行中状态码
+    done: 2                                       # 已完成状态码

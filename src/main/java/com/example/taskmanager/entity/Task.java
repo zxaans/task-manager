@@ -1,0 +1,123 @@
+package com.example.taskmanager.entity;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+/**
+ * 任务实体类
+ * 对应数据库表 task
+ * 
+ * 使用 Lombok 注解自动生成：
+ *   @Data: getter/setter/toString/equals/hashCode
+ *   @Builder: 建造者模式，链式调用创建对象
+ *   @NoArgsConstructor: 无参构造器（MyBatis 反序列化需要）
+ *   @AllArgsConstructor: 全参构造器
+ * 
+ * MyBatis-Plus 注解：
+ *   @TableName: 指定表名
+ *   @TableId: 指定主键策略
+ *   @TableField: 指定字段映射（非主键字段）
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@TableName("task")  // 映射数据库表名
+public class Task {
+
+    /**
+     * 任务ID - 主键
+     * AUTO 表示数据库自增主键
+     */
+    @TableId(value = "id", type = IdType.AUTO)
+    private Long id;
+
+    /**
+     * 任务标题
+     * 必填，最大长度 100
+     */
+    @TableField("title")
+    private String title;
+
+    /**
+     * 任务描述
+     * 选填，最大长度 500
+     */
+    @TableField("description")
+    private String description;
+
+    /**
+     * 任务状态
+     * 0=待办, 1=进行中, 2=已完成
+     * 对应 Constants.TaskStatus 常量
+     */
+    @TableField("status")
+    private Integer status;
+
+    /**
+     * 优先级
+     * 0=低, 1=中, 2=高
+     * 预留扩展字段
+     */
+    @TableField("priority")
+    private Integer priority;
+
+    /**
+     * 创建时间
+     * 插入时自动填充，不手动设置
+     */
+    @TableField("create_time")
+    private LocalDateTime createTime;
+
+    /**
+     * 更新时间
+     * 更新时自动填充
+     */
+    @TableField("update_time")
+    private LocalDateTime updateTime;
+
+    /**
+     * 获取状态中文描述
+     * 方便前端直接展示，不需要知道状态码含义
+     * 
+     * @return 状态中文描述
+     */
+    public String getStatusDesc() {
+        return com.example.taskmanager.constant.Constants.TaskStatus.getDesc(this.status);
+    }
+
+    /**
+     * 判断任务是否已完成
+     * 
+     * @return true=已完成 false=未完成
+     */
+    public boolean isDone() {
+        return this.status != null && this.status == com.example.taskmanager.constant.Constants.TaskStatus.DONE;
+    }
+
+    /**
+     * 判断任务是否可开始（待办状态）
+     * 
+     * @return true=可开始 false=不可开始
+     */
+    public boolean canStart() {
+        return this.status != null && this.status == com.example.taskmanager.constant.Constants.TaskStatus.TODO;
+    }
+
+    /**
+     * 判断任务是否进行中
+     * 
+     * @return true=进行中 false=非进行中
+     */
+    public boolean isDoing() {
+        return this.status != null && this.status == com.example.taskmanager.constant.Constants.TaskStatus.DOING;
+    }
+}

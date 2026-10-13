@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- 
+  TaskMapper XML 映射文件
+  对应接口：com.example.taskmanager.mapper.TaskMapper
+  
+  命名空间必须与接口全限定名一致
+  resultMap 定义结果集映射，避免重复写列名
+-->
+<mapper namespace="com.example.taskmanager.mapper.TaskMapper">
+
+    <!-- 
+      结果集映射
+      将数据库列映射到实体类属性
+      id: 主键映射
+      result: 普通字段映射
+      column: 数据库列名
+      property: 实体类属性名（驼峰）
+    -->
+    <resultMap id="TaskResultMap" type="com.example.taskmanager.entity.Task">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="title" property="title" jdbcType="VARCHAR"/>
+        <result column="description" property="description" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="INTEGER"/>
+        <result column="priority" property="priority" jdbcType="INTEGER"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 
+      通用列定义
+      避免在多个 SQL 中重复写列名
+      使用 <include refid="Base_Column_List"/> 引用
+    -->
+    <sql id="Base_Column_List">
+        id, title, description, status, priority, create_time, update_time
+    </sql>
+
+    <!-- 
+      插入任务
+      useGeneratedKeys="true" 获取自增主键
+      keyProperty="id" 将生成的主键回填到实体的 id 属性
+      #{property} 占位符，自动处理类型转换和防 SQL 注入
+    -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.example.taskmanager.entity.Task">
+        <!-- 注意：SQL 语句内部不能用双横线写注释
+             1. Druid SQL 防火墙会拦截（comment not allow）
+             2. 注释会吃掉后续语句（如 LIMIT、WHERE），导致分页失效甚至全表更新
+             SQL 内部说明一律写成 XML 注释形式，它在解析阶段就被剥离，不进入最终 SQL -->
+        INSERT INTO task (title, description, status, priority, create_time, update_time)
+        VALUES (
+            #{title},           <!-- 任务标题 -->
+            #{description},     <!-- 任务描述 -->
+            #{status},          <!-- 任务状态 -->
+            #{priority},        <!-- 优先级 -->
+            NOW(),              <!-- 创建时间：数据库当前时间 -->
+            NOW()               <!-- 更新时间：数据库当前时间 -->
+        )
+    </insert>
+
+    <!-- 
+      根据 ID 查询
+      resultMap 引用上面定义的映射
+    -->
+    <select id="selectById" resultMap="TaskResultMap" parameterType="java.lang.Long">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM task
+        WHERE id = #{id}
+    </select>
+
+    <!-- 
+      根据 ID 更新
+      动态 SQL：只更新非空字段
+      <set> 标签会自动处理逗号，去除最后多余的逗号
+      <if test="property != null"> 判断属性非空才更新
+    -->
+    <update id="updateById" parameterType="com.example.taskmanager.entity.Task">
+        UPDATE task
+        <set>
+            <if test="title != null">
+                title = #{title},
+            </if>
+            <if test="description != null">
+                description = #{description},
+            </if>
+            <if test="status != null">
+                status = #{status},
+            </if>
+            <if test="priority != null">
+                priority = #{priority},
+            </if>
+            update_time = NOW()  <!-- 更新时间始终刷新，由 MyBatis 自动去掉 set 末尾多余逗号 -->
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 
+      根据 ID 删除
+    -->
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM task WHERE id = #{id}
+    </delete>
+
+    <!-- 
+      分页查询列表
+      MyBatis-Plus 分页插件自动处理 LIMIT
+      Service 层传入 Page 对象
+    -->
+    <select id="selectPage" resultMap="TaskResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM task
+        <where>
+            <!-- 状态筛选：只有 status 不为 null 时才加入 WHERE 条件 -->
+            <if test="status != null">
+                status = #{status}
+            </if>
+        </where>
+        ORDER BY create_time DESC  <!-- 按创建时间倒序，必须用 XML 注释，否则分页插件追加的 LIMIT 会被吃掉 -->
+    </select>
+
+    <!-- 
+      查询总记录数
+      用于分页计算总页数
+    -->
+    <select id="selectCount" resultType="java.lang.Integer" parameterType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM task
+        <where>
+            <if test="status != null">
+                status = #{status}
+            </if>
+        </where>
+    </select>
+
+    <!-- 
+      按状态统计数量
+      用于仪表盘展示各状态任务数
+    -->
+    <select id="countByStatus" resultType="com.example.taskmanager.mapper.TaskMapper$StatusCount">
+        SELECT 
+            status,
+            COUNT(*) as count
+        FROM task
+        GROUP BY status
+    </select>
+
+</mapper>

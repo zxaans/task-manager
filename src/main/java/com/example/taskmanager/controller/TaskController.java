@@ -1,0 +1,176 @@
+package com.example.taskmanager.controller;
+
+import com.example.taskmanager.common.PageResult;
+import com.example.taskmanager.common.Result;
+import com.example.taskmanager.entity.Task;
+import com.example.taskmanager.mapper.TaskMapper;
+import com.example.taskmanager.service.TaskService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import java.util.List;
+
+/**
+ * 任务管理控制器
+ * 
+ * RESTful API 设计规范：
+ *   GET    /api/tasks          - 分页查询列表
+ *   GET    /api/tasks/{id}     - 查询单个
+ *   POST   /api/tasks          - 创建
+ *   PUT    /api/tasks/{id}     - 更新
+ *   DELETE /api/tasks/{id}     - 删除
+ *   PUT    /api/tasks/{id}/status - 更新状态
+ * 
+ * 统一返回格式：Result<T>
+ * 统一异常处理：GlobalExceptionHandler
+ * 参数校验：@Valid + JSR-380 注解
+ * 
+ * @Validated 开启方法级参数校验
+ * @RequiredArgsConstructor 构造器注入
+ * @Slf4j 日志
+ */
+@Slf4j
+@Validated
+@RestController
+@RequestMapping("/tasks")
+@RequiredArgsConstructor
+@Tag(name = "任务管理接口", description = "任务的增删改查与状态流转")
+public class TaskController {
+
+    private final TaskService taskService;
+
+    /**
+     * 创建任务
+     * 
+     * @param task 任务对象（需包含 title，可选 description、priority）
+     * @return 创建后的任务（含 ID、时间戳）
+     */
+    @PostMapping
+    @Operation(summary = "创建任务", description = "创建新任务，状态默认待办，优先级默认中")
+    public Result<Task> create(@Valid @RequestBody Task task) {
+        log.info("创建任务请求: title={}", task.getTitle());
+        Task created = taskService.create(task);
+        return Result.success(created);
+    }
+
+    /**
+     * 根据 ID 查询任务
+     * 
+     * @param id 任务ID
+     * @return 任务详情
+     */
+    @GetMapping("/{id}")
+    @Operation(summary = "查询任务详情", description = "根据 ID 查询单个任务详情")
+    public Result<Task> getById(
+            @Parameter(description = "任务ID", required = true, example = "1")
+            @PathVariable @NotNull @Min(1) Long id) {
+        log.debug("查询任务请求: id={}", id);
+        Task task = taskService.getById(id);
+        return Result.success(task);
+    }
+
+    /**
+     * 更新任务
+     * 
+     * @param id 任务ID
+     * @param task 任务对象（需包含 id，其他字段选填）
+     * @return 更新后的任务
+     */
+    @PutMapping("/{id}")
+    @Operation(summary = "更新任务", description = "更新任务信息，仅更新非空字段")
+    public Result<Task> update(
+            @Parameter(description = "任务ID", required = true, example = "1")
+            @PathVariable @NotNull @Min(1) Long id,
+            @Valid @RequestBody Task task) {
+        log.info("更新任务请求: id={}", id);
+        // 确保路径参数 ID 与请求体一致
+        task.setId(id);
+        Task updated = taskService.update(task);
+        return Result.success(updated);
+    }
+
+    /**
+     * 删除任务
+     * 
+     * @param id 任务ID
+     * @return 空结果
+     */
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除任务", description = "删除待办状态的任务，进行中/已完成不可删除")
+    public Result<Void> delete(
+            @Parameter(description = "任务ID", required = true, example = "1")
+            @PathVariable @NotNull @Min(1) Long id) {
+        log.info("删除任务请求: id={}", id);
+        taskService.delete(id);
+        return Result.success();
+    }
+
+    /**
+     * 分页查询任务列表
+     * 
+     * @param pageNum 页码（默认1，最小1）
+     * @param pageSize 每页条数（默认10，最大100）
+     * @param status 状态筛选（可选：0=待办, 1=进行中, 2=已完成）
+     * @return 分页结果
+     */
+    @GetMapping
+    @Operation(summary = "分页查询任务列表", description = "支持按状态筛选，按创建时间倒序")
+    public Result<PageResult<Task>> list(
+            @Parameter(description = "页码", example = "1")
+            @RequestParam(defaultValue = "1") @Min(1) int pageNum,
+            @Parameter(description = "每页条数", example = "10")
+            @RequestParam(defaultValue = "10") @Min(1) @Max(100) int pageSize,
+            @Parameter(description = "状态筛选", example = "0")
+            @RequestParam(required = false) Integer status) {
+        log.debug("分页查询请求: pageNum={}, pageSize={}, status={}", pageNum, pageSize, status);
+        PageResult<Task> page = taskService.list(pageNum, pageSize, status);
+        return Result.success(page);
+    }
+
+    /**
+     * 更新任务状态
+     * 
+     * 专门用于状态流转，支持：
+     *   待办(0) → 进行中(1)
+     *   进行中(1) → 已完成(2)
+     * 
+     * @param id 任务ID
+     * @param status 新状态（0=待办, 1=进行中, 2=已完成）
+     * @return 更新后的任务
+     */
+    @PutMapping("/{id}/status")
+    @Operation(summary = "更新任务状态", description = "状态流转：待办→进行中→已完成，不可逆向/跨级跳跃")
+    public Result<Task> updateStatus(
+            @Parameter(description = "任务ID", required = true, example = "1")
+            @PathVariable @NotNull @Min(1) Long id,
+            @Parameter(description = "新状态", required = true, example = "1", schema = @io.swagger.v3.oas.annotations.media.Schema(allowableValues = {"0", "1", "2"}))
+            @RequestParam @NotNull @Min(0) @Max(2) Integer status) {
+        log.info("更新任务状态请求: id={}, newStatus={}", id, status);
+        Task updated = taskService.updateStatus(id, status);
+        return Result.success(updated);
+    }
+
+    /**
+     * 获取任务状态统计
+     * 
+     * 用于仪表盘展示各状态任务数量
+     * 
+     * @return 状态统计列表
+     */
+    @GetMapping("/statistics")
+    @Operation(summary = "获取任务状态统计", description = "统计各状态任务数量")
+    public Result<List<TaskMapper.StatusCount>> getStatistics() {
+        log.debug("获取状态统计请求");
+        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics();
+        return Result.success(stats);
+    }
+}
