@@ -49,15 +49,26 @@
              1. Druid SQL 防火墙会拦截（comment not allow）
              2. 注释会吃掉后续语句（如 LIMIT、WHERE），导致分页失效甚至全表更新
              SQL 内部说明一律写成 XML 注释形式，它在解析阶段就被剥离，不进入最终 SQL -->
-        INSERT INTO task (title, description, status, priority, create_time, update_time)
-        VALUES (
-            #{title},           <!-- 任务标题 -->
-            #{description},     <!-- 任务描述 -->
-            #{status},          <!-- 任务状态 -->
-            #{priority},        <!-- 优先级 -->
-            NOW(),              <!-- 创建时间：数据库当前时间 -->
-            NOW()               <!-- 更新时间：数据库当前时间 -->
-        )
+        <!-- 动态列：值为 null 的字段不写入，交给数据库 DEFAULT（status=0 / priority=1）。
+             原先硬编码六列会把 null 原样插入，绕过表默认值并触发 NOT NULL 约束报错。
+             这层的兜底不替代 Service 的默认值逻辑，只是保证 DAO 被直接调用时语义一致。 -->
+        INSERT INTO task
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            title,
+            <if test="description != null">description,</if>
+            <if test="status != null">status,</if>
+            <if test="priority != null">priority,</if>
+            create_time,
+            update_time
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            #{title},
+            <if test="description != null">#{description},</if>
+            <if test="status != null">#{status},</if>
+            <if test="priority != null">#{priority},</if>
+            NOW(),
+            NOW()
+        </trim>
     </insert>
 
     <!-- 

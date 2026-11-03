@@ -196,13 +196,14 @@ public class TaskServiceImpl implements TaskService {
         IPage<Task> result = taskMapper.selectPage(page, status);
 
         // 4. 封装返回
-        return PageResult.<Task>builder()
+        // 分页元数据统一交给 withTotal 计算：total/totalPages/hasNext/hasPrev 必须同源，
+        // 避免 builder 漏算 hasNext/hasPrev 导致前端永远拿不到"下一页"
+        PageResult<Task> pageResult = PageResult.<Task>builder()
                 .list(result.getRecords())
                 .pageNum((int) result.getCurrent())
                 .pageSize((int) result.getSize())
-                .total(result.getTotal())
-                .totalPages((int) result.getPages())
                 .build();
+        return pageResult.withTotal(result.getTotal());
     }
 
     /**
