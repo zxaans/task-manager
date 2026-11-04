@@ -38,20 +38,26 @@ public class TaskServiceImpl implements TaskService {
      * 创建任务
      * 
      * 业务规则：
-     *   1. 标题不能为空
-     *   2. 状态默认待办(0)
-     *   3. 优先级默认中(1)
-     *   4. 创建时间、更新时间由数据库自动填充
+     *   1. 当前用户必须有效
+     *   2. 标题不能为空
+     *   3. 状态默认待办(0)
+     *   4. 优先级默认中(1)
+     *   5. 创建时间、更新时间由数据库自动填充
      * 
+     * @param userId 当前登录用户ID
      * @param task 前端传入的任务对象
      * @return 创建后的任务（含自增 ID、时间戳）
      */
     @Override
-    public Task create(Task task) {
+    public Task create(Long userId, Task task) {
         // 1. 参数校验
+        validateUserId(userId);
         validateTaskForCreate(task);
 
-        // 2. 设置默认值
+        // 2. 强制归属当前用户：请求体里传的 userId 一律忽略，防止替别人建任务
+        task.setUserId(userId);
+
+        // 3. 设置默认值
         if (task.getStatus() == null) {
             task.setStatus(Constants.TaskStatus.TODO);  // 默认待办
         }
@@ -59,123 +65,131 @@ public class TaskServiceImpl implements TaskService {
             task.setPriority(1);  // 默认中优先级
         }
 
-        // 3. 执行插入（MyBatis 会将自增 ID 回填到 task 对象）
+        // 4. 执行插入（MyBatis 会将自增 ID 回填到 task 对象）
         int rows = taskMapper.insert(task);
         if (rows != 1) {
             log.error("创建任务失败，影响行数: {}", rows);
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "创建任务失败");
         }
 
-        // 4. 查询完整信息返回（包含数据库生成的 create_time、update_time）
-        Task created = taskMapper.selectById(task.getId());
-        log.info("创建任务成功: id={}, title={}", created.getId(), created.getTitle());
+        // 5. 查询完整信息返回（包含数据库生成的 create_time、update_time）
+        Task created = taskMapper.selectById(task.getId(), userId);
+        log.info("创建任务成功: id={}, userId={}, title={}", created.getId(), userId, created.getTitle());
         return created;
     }
 
     /**
-     * 根据 ID 查询任务
+     * 根据 ID 查询当前用户的任务
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
      * @return 任务实体
-     * @throws BusinessException 任务不存在
+     * @throws BusinessException 任务不存在或不属于当前用户
      */
     @Override
     @Transactional(readOnly = true)  // 只读事务，优化数据库性能
-    public Task getById(Long id) {
+    public Task getById(Long userId, Long id) {
         // 1. 参数校验
+        validateUserId(userId);
         if (id == null || id <= 0) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
 
-        // 2. 查询数据库
-        Task task = taskMapper.selectById(id);
+        // 2. 查询数据库（条件里带 userId，别人的任务在这里就查不到）
+        Task task = taskMapper.selectById(id, userId);
         if (task == null) {
-            log.warn("任务不存在: id={}", id);
+            log.warn("任务不存在或无权访问: id={}, userId={}", id, userId);
             throw new BusinessException(Constants.ErrorCode.TASK_NOT_FOUND, "任务不存在: " + id);
         }
 
-        log.debug("查询任务成功: id={}", id);
+        log.debug("查询任务成功: id={}, userId={}", id, userId);
         return task;
     }
 
     /**
-     * 更新任务
+     * 更新当前用户的任务
      * 
      * 业务规则：
-     *   1. 任务必须存在
+     *   1. 任务必须存在且属于当前用户
      *   2. 状态若变更，需校验状态流转合法性
      *   3. 仅更新非空字段（动态 SQL）
      * 
+     * @param userId 当前登录用户ID
      * @param task 任务实体（必须包含 id）
      * @return 更新后的任务实体
      */
     @Override
-    public Task update(Task task) {
+    public Task update(Long userId, Task task) {
         // 1. 参数校验
+        validateUserId(userId);
         if (task == null || task.getId() == null) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
 
-        // 2. 校验任务存在
-        Task exist = getById(task.getId());
+        // 2. 校验任务存在且属于当前用户
+        Task exist = getById(userId, task.getId());
 
         // 3. 状态变更校验
         if (task.getStatus() != null && !task.getStatus().equals(exist.getStatus())) {
             validateStatusTransition(exist.getStatus(), task.getStatus());
         }
 
-        // 4. 执行更新
+        // 4. 执行更新（userId 仅用于 WHERE，XML 不会更新它）
+        task.setUserId(userId);
         int rows = taskMapper.updateById(task);
         if (rows != 1) {
-            log.error("更新任务失败: id={}, 影响行数={}", task.getId(), rows);
+            log.error("更新任务失败: id={}, userId={}, 影响行数={}", task.getId(), userId, rows);
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "更新任务失败");
         }
 
         // 5. 查询最新数据返回
-        Task updated = taskMapper.selectById(task.getId());
-        log.info("更新任务成功: id={}", task.getId());
+        Task updated = taskMapper.selectById(task.getId(), userId);
+        log.info("更新任务成功: id={}, userId={}", task.getId(), userId);
         return updated;
     }
 
     /**
-     * 删除任务
+     * 删除当前用户的任务
      * 
      * 业务规则：
-     *   1. 任务必须存在
+     *   1. 任务必须存在且属于当前用户
      *   2. 仅允许删除待办状态任务（防止误删执行中/已完成任务）
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
      */
     @Override
-    public void delete(Long id) {
+    public void delete(Long userId, Long id) {
         // 1. 参数校验
+        validateUserId(userId);
         if (id == null || id <= 0) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
 
-        // 2. 校验任务存在
-        Task exist = getById(id);
+        // 2. 校验任务存在且属于当前用户
+        Task exist = getById(userId, id);
 
         // 3. 业务规则：仅允许删除待办状态
         if (!exist.canStart()) {
-            log.warn("尝试删除非待办任务: id={}, status={}", id, exist.getStatus());
+            log.warn("尝试删除非待办任务: id={}, userId={}, status={}", id, userId, exist.getStatus());
             throw new BusinessException(Constants.ErrorCode.TASK_STATUS_INVALID, 
                     "仅允许删除待办状态任务，当前状态: " + exist.getStatusDesc());
         }
 
         // 4. 执行删除
-        int rows = taskMapper.deleteById(id);
+        int rows = taskMapper.deleteById(id, userId);
         if (rows != 1) {
-            log.error("删除任务失败: id={}, 影响行数={}", id, rows);
+            log.error("删除任务失败: id={}, userId={}, 影响行数={}", id, userId, rows);
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "删除任务失败");
         }
 
-        log.info("删除任务成功: id={}", id);
+        log.info("删除任务成功: id={}, userId={}", id, userId);
     }
 
     /**
-     * 分页查询任务列表
+     * 分页查询当前用户的任务列表
      * 
+     * @param userId 当前登录用户ID
      * @param pageNum 页码（从1开始）
      * @param pageSize 每页条数
      * @param status 状态筛选（可选）
@@ -183,8 +197,9 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     @Transactional(readOnly = true)
-    public PageResult<Task> list(int pageNum, int pageSize, Integer status) {
+    public PageResult<Task> list(Long userId, int pageNum, int pageSize, Integer status) {
         // 1. 参数校验与默认值
+        validateUserId(userId);
         if (pageNum < 1) pageNum = Constants.Page.DEFAULT_PAGE_NUM;
         if (pageSize < 1) pageSize = Constants.Page.DEFAULT_PAGE_SIZE;
         if (pageSize > Constants.Page.MAX_PAGE_SIZE) pageSize = Constants.Page.MAX_PAGE_SIZE;
@@ -192,8 +207,8 @@ public class TaskServiceImpl implements TaskService {
         // 2. 创建 MyBatis-Plus 分页对象
         Page<Task> page = new Page<>(pageNum, pageSize);
 
-        // 3. 查询（MyBatis-Plus 自动处理分页）
-        IPage<Task> result = taskMapper.selectPage(page, status);
+        // 3. 查询（MyBatis-Plus 自动处理分页，SQL 里带 user_id 条件）
+        IPage<Task> result = taskMapper.selectPage(page, userId, status);
 
         // 4. 封装返回
         // 分页元数据统一交给 withTotal 计算：total/totalPages/hasNext/hasPrev 必须同源，
@@ -207,17 +222,19 @@ public class TaskServiceImpl implements TaskService {
     }
 
     /**
-     * 更新任务状态
+     * 更新当前用户的任务状态
      * 
      * 专门用于状态流转，单独提供接口便于前端调用
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
      * @param newStatus 新状态
      * @return 更新后的任务
      */
     @Override
-    public Task updateStatus(Long id, Integer newStatus) {
+    public Task updateStatus(Long userId, Long id, Integer newStatus) {
         // 1. 参数校验
+        validateUserId(userId);
         if (id == null || id <= 0) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
@@ -225,8 +242,8 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.TASK_STATUS_INVALID, "非法的任务状态: " + newStatus);
         }
 
-        // 2. 查询现有任务
-        Task exist = getById(id);
+        // 2. 查询现有任务（不属于当前用户时会抛 TASK_NOT_FOUND）
+        Task exist = getById(userId, id);
 
         // 3. 校验状态流转合法性
         validateStatusTransition(exist.getStatus(), newStatus);
@@ -234,6 +251,7 @@ public class TaskServiceImpl implements TaskService {
         // 4. 执行更新
         Task updateTask = Task.builder()
                 .id(id)
+                .userId(userId)  // WHERE 条件，XML 不会更新该列
                 .status(newStatus)
                 .build();
         
@@ -243,20 +261,34 @@ public class TaskServiceImpl implements TaskService {
         }
 
         // 5. 返回最新数据
-        Task updated = taskMapper.selectById(id);
-        log.info("更新任务状态成功: id={}, {} -> {}", id, exist.getStatusDesc(), updated.getStatusDesc());
+        Task updated = taskMapper.selectById(id, userId);
+        log.info("更新任务状态成功: id={}, userId={}, {} -> {}", id, userId, exist.getStatusDesc(), updated.getStatusDesc());
         return updated;
     }
 
     /**
-     * 获取任务状态统计
+     * 获取当前用户的任务状态统计
      * 
+     * @param userId 当前登录用户ID
      * @return 各状态数量列表
      */
     @Override
     @Transactional(readOnly = true)
-    public List<TaskMapper.StatusCount> getStatusStatistics() {
-        return taskMapper.countByStatus();
+    public List<TaskMapper.StatusCount> getStatusStatistics(Long userId) {
+        validateUserId(userId);
+        return taskMapper.countByStatus(userId);
+    }
+
+    /**
+     * 校验当前登录用户 ID
+     *
+     * 正常请求由 JwtAuthFilter 写入，走到这里为 null 说明过滤器白名单或调用链有问题，
+     * 属于代码缺陷而不是用户输入错误，所以按参数错误挡住，绝不放行成"查全表"。
+     */
+    private void validateUserId(Long userId) {
+        if (userId == null || userId <= 0) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "当前用户信息缺失");
+        }
     }
 
     /**

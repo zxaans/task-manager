@@ -51,88 +51,99 @@ public class TaskController {
     /**
      * 创建任务
      * 
+     * @param userId 当前登录用户ID（由 JwtAuthFilter 解析 token 后写入 request）
      * @param task 任务对象（需包含 title，可选 description、priority）
      * @return 创建后的任务（含 ID、时间戳）
      */
     @PostMapping
-    @Operation(summary = "创建任务", description = "创建新任务，状态默认待办，优先级默认中")
-    public Result<Task> create(@Valid @RequestBody Task task) {
-        log.info("创建任务请求: title={}", task.getTitle());
-        Task created = taskService.create(task);
+    @Operation(summary = "创建任务", description = "创建新任务，状态默认待办，优先级默认中；任务自动归属当前登录用户")
+    public Result<Task> create(
+            @RequestAttribute("userId") Long userId,
+            @Valid @RequestBody Task task) {
+        log.info("创建任务请求: userId={}, title={}", userId, task.getTitle());
+        Task created = taskService.create(userId, task);
         return Result.success(created);
     }
 
     /**
      * 根据 ID 查询任务
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
-     * @return 任务详情
+     * @return 任务详情（只能是自己的任务）
      */
     @GetMapping("/{id}")
-    @Operation(summary = "查询任务详情", description = "根据 ID 查询单个任务详情")
+    @Operation(summary = "查询任务详情", description = "根据 ID 查询单个任务详情，只能查自己的任务")
     public Result<Task> getById(
+            @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
             @PathVariable @NotNull @Min(1) Long id) {
-        log.debug("查询任务请求: id={}", id);
-        Task task = taskService.getById(id);
+        log.debug("查询任务请求: userId={}, id={}", userId, id);
+        Task task = taskService.getById(userId, id);
         return Result.success(task);
     }
 
     /**
      * 更新任务
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
      * @param task 任务对象（需包含 id，其他字段选填）
      * @return 更新后的任务
      */
     @PutMapping("/{id}")
-    @Operation(summary = "更新任务", description = "更新任务信息，仅更新非空字段")
+    @Operation(summary = "更新任务", description = "更新任务信息，仅更新非空字段，只能改自己的任务")
     public Result<Task> update(
+            @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
             @PathVariable @NotNull @Min(1) Long id,
             @Valid @RequestBody Task task) {
-        log.info("更新任务请求: id={}", id);
+        log.info("更新任务请求: userId={}, id={}", userId, id);
         // 确保路径参数 ID 与请求体一致
         task.setId(id);
-        Task updated = taskService.update(task);
+        Task updated = taskService.update(userId, task);
         return Result.success(updated);
     }
 
     /**
      * 删除任务
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
      * @return 空结果
      */
     @DeleteMapping("/{id}")
-    @Operation(summary = "删除任务", description = "删除待办状态的任务，进行中/已完成不可删除")
+    @Operation(summary = "删除任务", description = "删除待办状态的任务，进行中/已完成不可删除，只能删自己的任务")
     public Result<Void> delete(
+            @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
             @PathVariable @NotNull @Min(1) Long id) {
-        log.info("删除任务请求: id={}", id);
-        taskService.delete(id);
+        log.info("删除任务请求: userId={}, id={}", userId, id);
+        taskService.delete(userId, id);
         return Result.success();
     }
 
     /**
      * 分页查询任务列表
      * 
+     * @param userId 当前登录用户ID
      * @param pageNum 页码（默认1，最小1）
      * @param pageSize 每页条数（默认10，最大100）
      * @param status 状态筛选（可选：0=待办, 1=进行中, 2=已完成）
      * @return 分页结果
      */
     @GetMapping
-    @Operation(summary = "分页查询任务列表", description = "支持按状态筛选，按创建时间倒序")
+    @Operation(summary = "分页查询任务列表", description = "只返回当前用户的任务，支持按状态筛选，按创建时间倒序")
     public Result<PageResult<Task>> list(
+            @RequestAttribute("userId") Long userId,
             @Parameter(description = "页码", example = "1")
             @RequestParam(defaultValue = "1") @Min(1) int pageNum,
             @Parameter(description = "每页条数", example = "10")
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int pageSize,
             @Parameter(description = "状态筛选", example = "0")
             @RequestParam(required = false) Integer status) {
-        log.debug("分页查询请求: pageNum={}, pageSize={}, status={}", pageNum, pageSize, status);
-        PageResult<Task> page = taskService.list(pageNum, pageSize, status);
+        log.debug("分页查询请求: userId={}, pageNum={}, pageSize={}, status={}", userId, pageNum, pageSize, status);
+        PageResult<Task> page = taskService.list(userId, pageNum, pageSize, status);
         return Result.success(page);
     }
 
@@ -143,34 +154,38 @@ public class TaskController {
      *   待办(0) → 进行中(1)
      *   进行中(1) → 已完成(2)
      * 
+     * @param userId 当前登录用户ID
      * @param id 任务ID
      * @param status 新状态（0=待办, 1=进行中, 2=已完成）
      * @return 更新后的任务
      */
     @PutMapping("/{id}/status")
-    @Operation(summary = "更新任务状态", description = "状态流转：待办→进行中→已完成，不可逆向/跨级跳跃")
+    @Operation(summary = "更新任务状态", description = "状态流转：待办→进行中→已完成，不可逆向/跨级跳跃，只能改自己的任务")
     public Result<Task> updateStatus(
+            @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
             @PathVariable @NotNull @Min(1) Long id,
             @Parameter(description = "新状态", required = true, example = "1", schema = @io.swagger.v3.oas.annotations.media.Schema(allowableValues = {"0", "1", "2"}))
             @RequestParam @NotNull @Min(0) @Max(2) Integer status) {
-        log.info("更新任务状态请求: id={}, newStatus={}", id, status);
-        Task updated = taskService.updateStatus(id, status);
+        log.info("更新任务状态请求: userId={}, id={}, newStatus={}", userId, id, status);
+        Task updated = taskService.updateStatus(userId, id, status);
         return Result.success(updated);
     }
 
     /**
      * 获取任务状态统计
      * 
-     * 用于仪表盘展示各状态任务数量
+     * 用于仪表盘展示当前用户各状态任务数量
      * 
+     * @param userId 当前登录用户ID
      * @return 状态统计列表
      */
     @GetMapping("/statistics")
-    @Operation(summary = "获取任务状态统计", description = "统计各状态任务数量")
-    public Result<List<TaskMapper.StatusCount>> getStatistics() {
-        log.debug("获取状态统计请求");
-        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics();
+    @Operation(summary = "获取任务状态统计", description = "统计当前用户各状态任务数量")
+    public Result<List<TaskMapper.StatusCount>> getStatistics(
+            @RequestAttribute("userId") Long userId) {
+        log.debug("获取状态统计请求: userId={}", userId);
+        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics(userId);
         return Result.success(stats);
     }
 }

@@ -41,6 +41,14 @@ public class Task {
     private Long id;
 
     /**
+     * 所属用户 ID
+     * 由 Service 从当前登录身份写入，前端传入的值一律被覆盖；
+     * 查询、更新、删除都带这个条件，防止越权操作别人的任务
+     */
+    @TableField("user_id")
+    private Long userId;
+
+    /**
      * 任务标题
      * 必填，最大长度 100
      */

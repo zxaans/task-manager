@@ -8,10 +8,14 @@ import java.util.List;
 
 /**
  * 任务业务服务接口
- * 
+ *
  * 定义业务操作契约，Controller 依赖此接口而非实现类
  * 符合面向接口编程，便于测试、替换实现
- * 
+ *
+ * 所有方法都要求传当前登录用户 ID：
+ * 任务归属是按用户隔离的，userId 不来自请求体，而来自 JWT 解析结果，
+ * 这样前端无论怎么构造参数都碰不到别人的数据。
+ *
  * 业务逻辑规则：
  *   1. 任务创建：状态默认待办(0)，优先级默认中(1)
  *   2. 状态流转：待办(0)→进行中(1)→已完成(2)，不可逆向跳跃
@@ -22,63 +26,70 @@ public interface TaskService {
 
     /**
      * 创建任务
-     * 
-     * @param task 任务实体（需包含 title，可选 description、priority）
+     *
+     * @param userId 当前登录用户ID
+     * @param task   任务实体（需包含 title，可选 description、priority）
      * @return 创建后的任务实体（含自增 ID、创建/更新时间）
      * @throws BusinessException 标题为空、状态非法等业务异常
      */
-    Task create(Task task);
+    Task create(Long userId, Task task);
 
     /**
-     * 根据 ID 查询任务
-     * 
-     * @param id 任务ID
+     * 根据 ID 查询当前用户的任务
+     *
+     * @param userId 当前登录用户ID
+     * @param id     任务ID
      * @return 任务实体
-     * @throws BusinessException 任务不存在
+     * @throws BusinessException 任务不存在或不属于当前用户
      */
-    Task getById(Long id);
+    Task getById(Long userId, Long id);
 
     /**
-     * 更新任务
-     * 
-     * @param task 任务实体（必须包含 id，其他字段选填）
+     * 更新当前用户的任务
+     *
+     * @param userId 当前登录用户ID
+     * @param task   任务实体（必须包含 id，其他字段选填）
      * @return 更新后的任务实体
      * @throws BusinessException 任务不存在、状态非法、状态流转非法
      */
-    Task update(Task task);
+    Task update(Long userId, Task task);
 
     /**
-     * 删除任务
-     * 
-     * @param id 任务ID
+     * 删除当前用户的任务
+     *
+     * @param userId 当前登录用户ID
+     * @param id     任务ID
      * @throws BusinessException 任务不存在、仅允许删除待办状态任务
      */
-    void delete(Long id);
+    void delete(Long userId, Long id);
 
     /**
-     * 分页查询任务列表
-     * 
-     * @param pageNum 页码（从1开始，默认1）
+     * 分页查询当前用户的任务列表
+     *
+     * @param userId   当前登录用户ID
+     * @param pageNum  页码（从1开始，默认1）
      * @param pageSize 每页条数（默认10，最大100）
-     * @param status 状态筛选（可选，null表示查询所有）
+     * @param status   状态筛选（可选，null表示查询所有）
      * @return 分页结果对象
      */
-    PageResult<Task> list(int pageNum, int pageSize, Integer status);
+    PageResult<Task> list(Long userId, int pageNum, int pageSize, Integer status);
 
     /**
-     * 更新任务状态
-     * 
-     * @param id 任务ID
+     * 更新当前用户的任务状态
+     *
+     * @param userId    当前登录用户ID
+     * @param id        任务ID
      * @param newStatus 新状态（0=待办, 1=进行中, 2=已完成）
      * @return 更新后的任务实体
      * @throws BusinessException 任务不存在、状态非法、状态流转非法
      */
-    Task updateStatus(Long id, Integer newStatus);
+    Task updateStatus(Long userId, Long id, Integer newStatus);
 
     /**
-     * 获取任务状态统计
-     * 
+     * 获取当前用户的任务状态统计
+     *
+     * @param userId 当前登录用户ID
      * @return 各状态数量列表
      */
-    List<TaskMapper.StatusCount> getStatusStatistics();
+    List<TaskMapper.StatusCount> getStatusStatistics(Long userId);
 }

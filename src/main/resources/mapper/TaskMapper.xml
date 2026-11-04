@@ -21,6 +21,7 @@
     -->
     <resultMap id="TaskResultMap" type="com.example.taskmanager.entity.Task">
         <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
         <result column="title" property="title" jdbcType="VARCHAR"/>
         <result column="description" property="description" jdbcType="VARCHAR"/>
         <result column="status" property="status" jdbcType="INTEGER"/>
@@ -35,7 +36,7 @@
       使用 <include refid="Base_Column_List"/> 引用
     -->
     <sql id="Base_Column_List">
-        id, title, description, status, priority, create_time, update_time
+        id, user_id, title, description, status, priority, create_time, update_time
     </sql>
 
     <!-- 
@@ -54,6 +55,7 @@
              这层的兜底不替代 Service 的默认值逻辑，只是保证 DAO 被直接调用时语义一致。 -->
         INSERT INTO task
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            user_id,
             title,
             <if test="description != null">description,</if>
             <if test="status != null">status,</if>
@@ -62,6 +64,7 @@
             update_time
         </trim>
         <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            #{userId},
             #{title},
             <if test="description != null">#{description},</if>
             <if test="status != null">#{status},</if>
@@ -75,11 +78,11 @@
       根据 ID 查询
       resultMap 引用上面定义的映射
     -->
-    <select id="selectById" resultMap="TaskResultMap" parameterType="java.lang.Long">
+    <select id="selectById" resultMap="TaskResultMap">
         SELECT
         <include refid="Base_Column_List"/>
         FROM task
-        WHERE id = #{id}
+        WHERE id = #{id} AND user_id = #{userId}
     </select>
 
     <!-- 
@@ -105,14 +108,14 @@
             </if>
             update_time = NOW()  <!-- 更新时间始终刷新，由 MyBatis 自动去掉 set 末尾多余逗号 -->
         </set>
-        WHERE id = #{id}
+        WHERE id = #{id} AND user_id = #{userId}
     </update>
 
     <!-- 
       根据 ID 删除
     -->
-    <delete id="deleteById" parameterType="java.lang.Long">
-        DELETE FROM task WHERE id = #{id}
+    <delete id="deleteById">
+        DELETE FROM task WHERE id = #{id} AND user_id = #{userId}
     </delete>
 
     <!-- 
@@ -125,9 +128,10 @@
         <include refid="Base_Column_List"/>
         FROM task
         <where>
+            user_id = #{userId}
             <!-- 状态筛选：只有 status 不为 null 时才加入 WHERE 条件 -->
             <if test="status != null">
-                status = #{status}
+                AND status = #{status}
             </if>
         </where>
         ORDER BY create_time DESC  <!-- 按创建时间倒序，必须用 XML 注释，否则分页插件追加的 LIMIT 会被吃掉 -->
@@ -137,12 +141,13 @@
       查询总记录数
       用于分页计算总页数
     -->
-    <select id="selectCount" resultType="java.lang.Integer" parameterType="java.lang.Integer">
+    <select id="selectCount" resultType="java.lang.Integer">
         SELECT COUNT(*)
         FROM task
         <where>
+            user_id = #{userId}
             <if test="status != null">
-                status = #{status}
+                AND status = #{status}
             </if>
         </where>
     </select>
@@ -156,6 +161,7 @@
             status,
             COUNT(*) as count
         FROM task
+        WHERE user_id = #{userId}
         GROUP BY status
     </select>
 

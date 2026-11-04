@@ -32,6 +32,9 @@ import java.util.List;
 @TestPropertySource(properties = "jwt.secret=test-only-secret-key-0123456789abcdef")
 class TaskManagerApplicationTests {
 
+    /** 测试库里的 admin 用户ID；测试方法都在事务里回滚，不会污染真实数据 */
+    private static final Long TEST_USER_ID = 1L;
+
     @Autowired
     private TaskService taskService;
 
@@ -51,7 +54,7 @@ class TaskManagerApplicationTests {
                 .build();
 
         // When: 执行创建
-        Task created = taskService.create(task);
+        Task created = taskService.create(TEST_USER_ID, task);
 
         // Then: 验证结果
         assert created != null : "创建结果不应为空";
@@ -71,10 +74,10 @@ class TaskManagerApplicationTests {
         Task task = Task.builder()
                 .title("查询测试任务")
                 .build();
-        Task created = taskService.create(task);
+        Task created = taskService.create(TEST_USER_ID, task);
 
         // When: 根据 ID 查询
-        Task found = taskService.getById(created.getId());
+        Task found = taskService.getById(TEST_USER_ID, created.getId());
 
         // Then: 验证结果
         assert found != null : "查询结果不应为空";
@@ -94,7 +97,7 @@ class TaskManagerApplicationTests {
                 .title("原标题")
                 .description("原描述")
                 .build();
-        Task created = taskService.create(task);
+        Task created = taskService.create(TEST_USER_ID, task);
 
         // When: 更新标题和描述
         Task updateTask = Task.builder()
@@ -102,7 +105,7 @@ class TaskManagerApplicationTests {
                 .title("新标题")
                 .description("新描述")
                 .build();
-        Task updated = taskService.update(updateTask);
+        Task updated = taskService.update(TEST_USER_ID, updateTask);
 
         // Then: 验证更新结果
         assert "新标题".equals(updated.getTitle()) : "标题应已更新";
@@ -121,20 +124,20 @@ class TaskManagerApplicationTests {
         Task task = Task.builder()
                 .title("状态流转测试")
                 .build();
-        Task created = taskService.create(task);
+        Task created = taskService.create(TEST_USER_ID, task);
         assert created.getStatus() == 0 : "初始状态应为待办";
 
         // When: 待办 -> 进行中
-        Task doing = taskService.updateStatus(created.getId(), 1);
+        Task doing = taskService.updateStatus(TEST_USER_ID, created.getId(), 1);
         assert doing.getStatus() == 1 : "状态应变为进行中";
 
         // When: 进行中 -> 已完成
-        Task done = taskService.updateStatus(doing.getId(), 2);
+        Task done = taskService.updateStatus(TEST_USER_ID, doing.getId(), 2);
         assert done.getStatus() == 2 : "状态应变为已完成";
 
         // Then: 验证不可逆向流转
         try {
-            taskService.updateStatus(done.getId(), 1); // 已完成 -> 进行中（非法）
+            taskService.updateStatus(TEST_USER_ID, done.getId(), 1); // 已完成 -> 进行中（非法）
             assert false : "已完成任务不应能变回进行中";
         } catch (Exception e) {
             // 预期抛出业务异常
@@ -151,14 +154,14 @@ class TaskManagerApplicationTests {
         Task task = Task.builder()
                 .title("待删除任务")
                 .build();
-        Task created = taskService.create(task);
+        Task created = taskService.create(TEST_USER_ID, task);
 
         // When: 删除任务
-        taskService.delete(created.getId());
+        taskService.delete(TEST_USER_ID, created.getId());
 
         // Then: 验证已删除
         try {
-            taskService.getById(created.getId());
+            taskService.getById(TEST_USER_ID, created.getId());
             assert false : "已删除任务不应能查询到";
         } catch (Exception e) {
             System.out.println("删除后查询正确抛出异常: " + e.getMessage());
@@ -176,11 +179,11 @@ class TaskManagerApplicationTests {
                     .title("分页测试任务 " + i)
                     .status(i % 3)  // 0,1,2 循环
                     .build();
-            taskService.create(task);
+            taskService.create(TEST_USER_ID, task);
         }
 
         // When: 分页查询
-        var page = taskService.list(1, 2, null);
+        var page = taskService.list(TEST_USER_ID, 1, 2, null);
 
         // Then: 验证分页结果
         assert page.getList().size() == 2 : "每页应为2条";
@@ -198,13 +201,13 @@ class TaskManagerApplicationTests {
     @Test
     void testStatusStatistics() {
         // Given: 创建不同状态任务
-        taskService.create(Task.builder().title("待办1").status(0).build());
-        taskService.create(Task.builder().title("待办2").status(0).build());
-        taskService.create(Task.builder().title("进行中1").status(1).build());
-        taskService.create(Task.builder().title("已完成1").status(2).build());
+        taskService.create(TEST_USER_ID, Task.builder().title("待办1").status(0).build());
+        taskService.create(TEST_USER_ID, Task.builder().title("待办2").status(0).build());
+        taskService.create(TEST_USER_ID, Task.builder().title("进行中1").status(1).build());
+        taskService.create(TEST_USER_ID, Task.builder().title("已完成1").status(2).build());
 
         // When: 查询统计
-        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics();
+        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics(TEST_USER_ID);
 
         // Then: 验证统计结果
         assert stats != null && !stats.isEmpty() : "统计结果不应为空";
@@ -226,11 +229,12 @@ class TaskManagerApplicationTests {
         // Given: 创建任务
         Task task = Task.builder()
                 .title("Mapper直接测试")
+                .userId(TEST_USER_ID)
                 .build();
         taskMapper.insert(task);
 
         // When: Mapper 直接查询
-        Task found = taskMapper.selectById(task.getId());
+        Task found = taskMapper.selectById(task.getId(), TEST_USER_ID);
 
         // Then: 验证
         assert found != null : "Mapper查询结果不应为空";
@@ -238,11 +242,11 @@ class TaskManagerApplicationTests {
         
         // 测试分页查询（MyBatis-Plus 分页）
         IPage<Task> page = new Page<>(1, 10);
-        IPage<Task> result = taskMapper.selectPage(page, null);
+        IPage<Task> result = taskMapper.selectPage(page, TEST_USER_ID, null);
         assert !result.getRecords().isEmpty() : "分页查询结果不应为空";
         
         // 测试总数查询
-        int count = taskMapper.selectCount(null);
+        int count = taskMapper.selectCount(TEST_USER_ID, null);
         assert count > 0 : "总数应大于0";
         
         System.out.println("Mapper直接查询测试通过");
