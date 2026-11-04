@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  用户表映射文件
+  对应接口：com.example.taskmanager.mapper.SysUserMapper
+-->
+<mapper namespace="com.example.taskmanager.mapper.SysUserMapper">
+
+    <resultMap id="SysUserResultMap" type="com.example.taskmanager.entity.SysUser">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="username" property="username" jdbcType="VARCHAR"/>
+        <result column="password_hash" property="passwordHash" jdbcType="VARCHAR"/>
+        <result column="nickname" property="nickname" jdbcType="VARCHAR"/>
+        <result column="status" property="status" jdbcType="INTEGER"/>
+        <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
+        <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 登录只按用户名精确查，命中 uk_username 唯一索引 -->
+    <select id="selectByUsername" resultMap="SysUserResultMap" parameterType="java.lang.String">
+        SELECT id, username, password_hash, nickname, status, create_time, update_time
+        FROM sys_user
+        WHERE username = #{username}
+    </select>
+
+</mapper>

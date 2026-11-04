@@ -36,6 +36,20 @@ public class Constants {
         public static final int TASK_NOT_FOUND = 20001;      // 任务不存在
         public static final int TASK_STATUS_INVALID = 20002; // 任务状态非法
         public static final int TASK_TITLE_EMPTY = 20003;    // 任务标题不能为空
+
+        // 认证授权相关错误 30000-39999
+        public static final int UNAUTHORIZED = 30001;        // 未登录或无权访问
+        public static final int LOGIN_FAILED = 30002;        // 用户名或密码错误
+        public static final int TOKEN_INVALID = 30003;       // token 非法（签名错误、格式错误）
+        public static final int TOKEN_EXPIRED = 30004;       // token 已过期
+    }
+
+    /**
+     * 用户状态常量
+     */
+    public static class UserStatus {
+        public static final int DISABLED = 0;   // 禁用
+        public static final int ENABLED = 1;    // 启用
     }
 
     /**

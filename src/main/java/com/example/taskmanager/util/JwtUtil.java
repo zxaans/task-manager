@@ -1,0 +1,80 @@
+package com.example.taskmanager.util;
+
+import com.example.taskmanager.entity.SysUser;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+
+/**
+ * JWT 签发与解析工具
+ *
+ * 算法固定 HS256，密钥从 JWT_SECRET（.env 或环境变量）注入。
+ * 密钥不足 32 字节时直接启动失败：HS256 的安全下限就是 256 位，
+ * 与其带着弱密钥悄悄跑，不如让问题在启动时就暴露。
+ */
+@Component
+public class JwtUtil {
+
+    /** HS256 要求密钥至少 256 位，即 32 字节 */
+    private static final int MIN_SECRET_BYTES = 32;
+
+    private final SecretKey secretKey;
+    private final long expirationMillis;
+
+    public JwtUtil(@Value("${jwt.secret:}") String secret,
+                   @Value("${jwt.expiration-minutes:120}") long expirationMinutes) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "JWT 密钥未配置或长度不足 " + MIN_SECRET_BYTES + " 字节："
+                            + "请设置环境变量 JWT_SECRET，或在项目根目录的 .env 里配置（参考 .env.example）");
+        }
+        this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.expirationMillis = expirationMinutes * 60_000L;
+    }
+
+    /**
+     * 签发 token
+     *
+     * subject 放用户 ID，username 放自定义 claim；
+     * 不放密码、角色等敏感或易变信息（token 是签名不是加密，内容谁都能看）。
+     */
+    public String generateToken(SysUser user) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(String.valueOf(user.getId()))
+                .claim("username", user.getUsername())
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + expirationMillis))
+                .signWith(secretKey)
+                .compact();
+    }
+
+    /**
+     * 解析并校验 token（签名 + 有效期）
+     *
+     * @param token 不带 Bearer 前缀的原始 token
+     * @return 载荷
+     * @throws io.jsonwebtoken.ExpiredJwtException token 已过期
+     * @throws io.jsonwebtoken.JwtException        签名不合法、格式错误等
+     */
+    public Claims parseToken(String token) {
+        return Jwts.parser()
+                .verifyWith(secretKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+
+    /**
+     * token 有效期（秒），用于登录响应里的 expiresIn
+     */
+    public long getExpirationSeconds() {
+        return expirationMillis / 1000;
+    }
+}
