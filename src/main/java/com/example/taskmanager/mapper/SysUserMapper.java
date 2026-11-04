@@ -12,6 +12,15 @@ import org.apache.ibatis.annotations.Param;
 public interface SysUserMapper {
 
     /**
+     * 新增用户
+     * 使用自增主键回填实体 id；username 唯一约束在数据库层兜底并发注册
+     *
+     * @param user 用户实体（username、passwordHash、nickname、status）
+     * @return 影响行数
+     */
+    int insert(SysUser user);
+
+    /**
      * 按登录名精确查询用户
      * 走 uk_username 唯一索引，登录链路的唯一查询
      *

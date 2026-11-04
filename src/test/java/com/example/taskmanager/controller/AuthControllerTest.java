@@ -13,6 +13,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -92,5 +94,61 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(Constants.ErrorCode.LOGIN_FAILED))
                 .andExpect(jsonPath("$.message").value("用户名或密码错误"));
+    }
+
+    /**
+     * 注册成功：直接拿 token，昵称默认与用户名相同，且能立刻用新账号登录
+     */
+    @Test
+    void registerShouldCreateUserAndReturnToken() throws Exception {
+        String username = "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+
+        String response = mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"abc12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.token").isNotEmpty())
+                .andExpect(jsonPath("$.data.username").value(username))
+                .andExpect(jsonPath("$.data.nickname").value(username))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String token = JsonPath.read(response, "$.data.token");
+        Claims claims = jwtUtil.parseToken(token);
+        assertTrue(Long.parseLong(claims.getSubject()) > 1, "新用户 ID 应大于初始 admin");
+        assertEquals(username, claims.get("username"));
+
+        // 注册后能直接用同一套账号密码登录
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"abc12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+    }
+
+    /**
+     * 失败路径：用户名已存在
+     */
+    @Test
+    void registerWithTakenUsernameShouldFail() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"abc12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.USERNAME_TAKEN));
+    }
+
+    /**
+     * 失败路径：用户名不满足长度/字符规则，交给 @Valid 拦下
+     */
+    @Test
+    void registerWithInvalidUsernameShouldFailValidation() throws Exception {
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"ab\",\"password\":\"abc12345\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
     }
 }

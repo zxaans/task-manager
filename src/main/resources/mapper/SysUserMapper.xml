@@ -18,6 +18,13 @@
         <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
     </resultMap>
 
+    <!-- 新增用户：username 唯一索引负责并发去重 -->
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.example.taskmanager.entity.SysUser">
+        INSERT INTO sys_user (username, password_hash, nickname, status)
+        VALUES (#{username}, #{passwordHash}, #{nickname}, #{status})
+    </insert>
+
     <!-- 登录只按用户名精确查，命中 uk_username 唯一索引 -->
     <select id="selectByUsername" resultMap="SysUserResultMap" parameterType="java.lang.String">
         SELECT id, username, password_hash, nickname, status, create_time, update_time

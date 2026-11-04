@@ -42,6 +42,7 @@ public class Constants {
         public static final int LOGIN_FAILED = 30002;        // 用户名或密码错误
         public static final int TOKEN_INVALID = 30003;       // token 非法（签名错误、格式错误）
         public static final int TOKEN_EXPIRED = 30004;       // token 已过期
+        public static final int USERNAME_TAKEN = 30005;      // 用户名已被占用
     }
 
     /**

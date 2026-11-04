@@ -1,0 +1,33 @@
+package com.example.taskmanager.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import lombok.Data;
+
+/**
+ * 注册请求
+ *
+ * 用户名限定字母、数字、下划线：避免空白和不可见字符混进登录名，
+ * 也省得后面做展示时还要转义。
+ */
+@Data
+@Schema(description = "注册请求")
+public class RegisterRequest {
+
+    @NotBlank(message = "用户名不能为空")
+    @Size(min = 4, max = 50, message = "用户名长度需在 4-50 之间")
+    @Pattern(regexp = "^[a-zA-Z0-9_]+$", message = "用户名只能包含字母、数字、下划线")
+    @Schema(description = "登录名，4-50 位字母数字下划线", example = "zhangsan")
+    private String username;
+
+    @NotBlank(message = "密码不能为空")
+    @Size(min = 6, max = 64, message = "密码长度需在 6-64 之间")
+    @Schema(description = "登录密码，6-64 位", example = "abc12345")
+    private String password;
+
+    @Size(max = 50, message = "昵称长度不能超过 50")
+    @Schema(description = "昵称，不填则默认与用户名相同", example = "张三")
+    private String nickname;
+}

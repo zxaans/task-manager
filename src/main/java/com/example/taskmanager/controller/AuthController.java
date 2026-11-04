@@ -3,6 +3,7 @@ package com.example.taskmanager.controller;
 import com.example.taskmanager.common.Result;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
+import com.example.taskmanager.dto.RegisterRequest;
 import com.example.taskmanager.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,5 +33,11 @@ public class AuthController {
     @Operation(summary = "登录", description = "校验用户名密码，成功返回 JWT")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         return Result.success(authService.login(request));
+    }
+
+    @PostMapping("/register")
+    @Operation(summary = "注册", description = "创建账号并直接返回 JWT，用户名唯一")
+    public Result<LoginResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return Result.success(authService.register(request));
     }
 }

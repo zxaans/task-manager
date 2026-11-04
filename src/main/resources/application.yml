@@ -104,6 +104,7 @@ jwt:
   # 免登录路径（Ant 风格，不写 /api 前缀，Filter 会自动去掉 context-path）
   whitelist:
     - /auth/login
+    - /auth/register
     - /doc.html
     - /swagger-ui/**
     - /v3/api-docs/**
