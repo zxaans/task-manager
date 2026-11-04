@@ -101,3 +101,12 @@ task:
 jwt:
   secret: ${JWT_SECRET:}                          # 从 .env 或环境变量注入，至少 32 字节
   expiration-minutes: 120                         # token 有效期（分钟）
+  # 免登录路径（Ant 风格，不写 /api 前缀，Filter 会自动去掉 context-path）
+  whitelist:
+    - /auth/login
+    - /doc.html
+    - /swagger-ui/**
+    - /v3/api-docs/**
+    - /api-docs/**
+    - /actuator/**
+    - /error

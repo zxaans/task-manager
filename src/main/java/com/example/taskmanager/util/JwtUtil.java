@@ -1,10 +1,10 @@
 package com.example.taskmanager.util;
 
+import com.example.taskmanager.config.JwtProperties;
 import com.example.taskmanager.entity.SysUser;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -27,15 +27,15 @@ public class JwtUtil {
     private final SecretKey secretKey;
     private final long expirationMillis;
 
-    public JwtUtil(@Value("${jwt.secret:}") String secret,
-                   @Value("${jwt.expiration-minutes:120}") long expirationMinutes) {
+    public JwtUtil(JwtProperties properties) {
+        String secret = properties.getSecret();
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
             throw new IllegalStateException(
                     "JWT 密钥未配置或长度不足 " + MIN_SECRET_BYTES + " 字节："
                             + "请设置环境变量 JWT_SECRET，或在项目根目录的 .env 里配置（参考 .env.example）");
         }
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-        this.expirationMillis = expirationMinutes * 60_000L;
+        this.expirationMillis = properties.getExpirationMinutes() * 60_000L;
     }
 
     /**
