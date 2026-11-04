@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 /**
  * JWT 签发与解析工具
@@ -43,10 +44,14 @@ public class JwtUtil {
      *
      * subject 放用户 ID，username 放自定义 claim；
      * 不放密码、角色等敏感或易变信息（token 是签名不是加密，内容谁都能看）。
+     *
+     * jti 是这张 token 的唯一编号：注销时把它写进 Redis 黑名单，
+     * 只作废这一张，不动同账号在其他设备上的 token。
      */
     public String generateToken(SysUser user) {
         Date now = new Date();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(user.getId()))
                 .claim("username", user.getUsername())
                 .issuedAt(now)
@@ -76,5 +81,23 @@ public class JwtUtil {
      */
     public long getExpirationSeconds() {
         return expirationMillis / 1000;
+    }
+
+    /**
+     * token 剩余有效秒数，用于黑名单 TTL
+     *
+     * 只保留"还没过期的那一段时间"：token 过期后签名校验本身就会拒绝它，
+     * 黑名单再留一份只会白占内存。
+     *
+     * @param claims 已解析的载荷
+     * @return 剩余秒数，已过期返回 0
+     */
+    public long getRemainingSeconds(Claims claims) {
+        Date expiration = claims.getExpiration();
+        if (expiration == null) {
+            return 0;
+        }
+        long remaining = (expiration.getTime() - System.currentTimeMillis()) / 1000;
+        return Math.max(remaining, 0);
     }
 }

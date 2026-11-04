@@ -3,6 +3,7 @@ package com.example.taskmanager.service;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.UserProfileResponse;
 
 /**
  * 认证服务接口
@@ -26,4 +27,20 @@ public interface AuthService {
      * @throws com.example.taskmanager.exception.BusinessException 用户名已被占用
      */
     LoginResponse register(RegisterRequest request);
+
+    /**
+     * 查询当前登录用户信息
+     *
+     * @param userId 当前登录用户ID
+     * @return 用户资料（不含任何密码字段）
+     */
+    UserProfileResponse getProfile(Long userId);
+
+    /**
+     * 注销 token
+     *
+     * @param jti        token 唯一编号
+     * @param ttlSeconds token 剩余寿命
+     */
+    void logout(String jti, long ttlSeconds);
 }

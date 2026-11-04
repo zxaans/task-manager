@@ -1,11 +1,13 @@
 package com.example.taskmanager.filter;
 
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.support.TestTokenBlacklistConfig;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -24,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@Import(TestTokenBlacklistConfig.class)
 @TestPropertySource(properties = "jwt.secret=" + JwtAuthFilterTest.TEST_SECRET)
 class JwtAuthFilterTest {
 

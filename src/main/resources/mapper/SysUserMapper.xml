@@ -32,4 +32,11 @@
         WHERE username = #{username}
     </select>
 
+    <!-- /auth/me：按主键取资料，只查展示字段 -->
+    <select id="selectById" resultMap="SysUserResultMap" parameterType="java.lang.Long">
+        SELECT id, username, password_hash, nickname, status, create_time, update_time
+        FROM sys_user
+        WHERE id = #{id}
+    </select>
+
 </mapper>

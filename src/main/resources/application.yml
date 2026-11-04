@@ -11,6 +11,15 @@ spring:
   application:
     name: task-manager                        # 应用名称，用于注册中心、日志标识
 
+  # Redis：只用来存 token 黑名单
+  # 超时故意设短：Redis 不可用时尽早失败，别让每个请求都卡在连接上
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+      connect-timeout: 2s
+
   # 数据源配置（使用 Druid 连接池）
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver   # MySQL 8.0+ 驱动类
@@ -105,6 +114,14 @@ jwt:
   whitelist:
     - /auth/login
     - /auth/register
+    # 前端静态资源必须免登录，否则登录页自己都加载不出来
+    - /
+    - /index.html
+    - /app.html
+    - /favicon.ico
+    - /favicon.svg
+    - /css/**
+    - /js/**
     - /doc.html
     - /swagger-ui/**
     - /v3/api-docs/**

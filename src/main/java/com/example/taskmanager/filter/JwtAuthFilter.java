@@ -3,6 +3,7 @@ package com.example.taskmanager.filter;
 import com.example.taskmanager.common.Result;
 import com.example.taskmanager.config.JwtProperties;
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.util.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
@@ -16,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -45,6 +47,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final JwtProperties jwtProperties;
     private final ObjectMapper objectMapper;
+    private final TokenBlacklistService tokenBlacklistService;
 
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
@@ -61,23 +64,47 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String header = request.getHeader(AUTH_HEADER);
         if (header == null || !header.startsWith(BEARER_PREFIX)) {
-            writeError(response, Constants.ErrorCode.UNAUTHORIZED, "未登录或 token 缺失");
+            writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.UNAUTHORIZED,
+                    "未登录或 token 缺失");
             return;
         }
 
         String token = header.substring(BEARER_PREFIX.length()).trim();
         try {
             Claims claims = jwtUtil.parseToken(token);
+
+            // 注销后的 token 签名仍然合法，必须在签名校验之后再看一眼黑名单。
+            // Redis 查询失败时选择拒绝（fail-closed）：宁可暂时不可用，也不能让已注销的 token 复活。
+            String jti = claims.getId();
+            if (jti != null) {
+                try {
+                    if (tokenBlacklistService.isRevoked(jti)) {
+                        log.debug("token 已注销: jti={}", jti);
+                        writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.TOKEN_REVOKED,
+                                "登录已失效，请重新登录");
+                        return;
+                    }
+                } catch (DataAccessException e) {
+                    log.error("token 黑名单查询失败，拒绝本次请求: {}", e.getMessage());
+                    writeError(response, Constants.HttpStatus.SERVICE_UNAVAILABLE, Constants.ErrorCode.SYSTEM_ERROR,
+                            "认证服务暂不可用，请稍后重试");
+                    return;
+                }
+            }
+
             // 身份信息挂 request，后续代码直接取；不用 ThreadLocal，省掉忘记清理的坑
             request.setAttribute("userId", Long.valueOf(claims.getSubject()));
             request.setAttribute("username", claims.get("username", String.class));
+            request.setAttribute("jti", jti);
+            request.setAttribute("tokenRemainingSeconds", jwtUtil.getRemainingSeconds(claims));
             chain.doFilter(request, response);
         } catch (ExpiredJwtException e) {
             log.debug("token 已过期: {}", e.getMessage());
-            writeError(response, Constants.ErrorCode.TOKEN_EXPIRED, "token 已过期，请重新登录");
+            writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.TOKEN_EXPIRED,
+                    "token 已过期，请重新登录");
         } catch (JwtException | IllegalArgumentException e) {
             log.debug("token 无效: {}", e.getMessage());
-            writeError(response, Constants.ErrorCode.TOKEN_INVALID, "token 无效");
+            writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.TOKEN_INVALID, "token 无效");
         }
     }
 
@@ -97,8 +124,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 .anyMatch(pattern -> pathMatcher.match(pattern, path));
     }
 
-    private void writeError(HttpServletResponse response, int code, String message) throws IOException {
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    private void writeError(HttpServletResponse response, int httpStatus, int code, String message) throws IOException {
+        response.setStatus(httpStatus);
         response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write(objectMapper.writeValueAsString(Result.fail(code, message)));

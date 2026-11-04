@@ -1,6 +1,7 @@
 package com.example.taskmanager.controller;
 
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.support.TestTokenBlacklistConfig;
 import com.example.taskmanager.util.JwtUtil;
 import com.jayway.jsonpath.JsonPath;
 import io.jsonwebtoken.Claims;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -16,7 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@Import(TestTokenBlacklistConfig.class)
 @TestPropertySource(properties = "jwt.secret=" + AuthControllerTest.TEST_SECRET)
 class AuthControllerTest {
 
@@ -68,6 +73,7 @@ class AuthControllerTest {
         Claims claims = jwtUtil.parseToken(token);
         assertTrue(Long.parseLong(claims.getSubject()) > 0, "subject 应为用户 ID");
         assertEquals("admin", claims.get("username"));
+        assertNotNull(claims.getId(), "新签发的 token 必须带 jti，注销功能依赖它");
     }
 
     /**
@@ -150,5 +156,51 @@ class AuthControllerTest {
                         .content("{\"username\":\"ab\",\"password\":\"abc12345\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    /**
+     * /auth/me 只返回展示字段，密码哈希不能出现在响应里
+     */
+    @Test
+    void profileShouldReturnCurrentUserWithoutSensitiveFields() throws Exception {
+        String token = loginAndGetToken();
+
+        mockMvc.perform(get("/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.username").value("admin"))
+                .andExpect(jsonPath("$.data.nickname").isNotEmpty())
+                .andExpect(jsonPath("$.data.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.data.password").doesNotExist());
+    }
+
+    /**
+     * 注销之后，同一张 token 必须立刻失效，而不是等它自然过期
+     */
+    @Test
+    void logoutShouldRevokeTokenImmediately() throws Exception {
+        String token = loginAndGetToken();
+
+        mockMvc.perform(post("/auth/logout")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+
+        mockMvc.perform(get("/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.TOKEN_REVOKED));
+    }
+
+    private String loginAndGetToken() throws Exception {
+        String response = mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"admin123\"}"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return JsonPath.read(response, "$.data.token");
     }
 }

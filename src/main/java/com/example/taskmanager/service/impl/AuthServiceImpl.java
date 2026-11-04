@@ -4,10 +4,12 @@ import com.example.taskmanager.constant.Constants;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.entity.SysUser;
 import com.example.taskmanager.exception.BusinessException;
 import com.example.taskmanager.mapper.SysUserMapper;
 import com.example.taskmanager.service.AuthService;
+import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +39,7 @@ public class AuthServiceImpl implements AuthService {
     private final SysUserMapper sysUserMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final TokenBlacklistService tokenBlacklistService;
 
     @Override
     public LoginResponse login(LoginRequest request) {
@@ -93,6 +96,34 @@ public class AuthServiceImpl implements AuthService {
 
         log.info("注册成功: userId={}, username={}", user.getId(), user.getUsername());
         return buildLoginResponse(user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public UserProfileResponse getProfile(Long userId) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            // token 签名有效但用户已被删除：按未授权处理，不泄露"这个 ID 曾经存在"
+            throw new BusinessException(Constants.ErrorCode.UNAUTHORIZED, "用户不存在或已被删除");
+        }
+        return UserProfileResponse.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(user.getNickname())
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void logout(String jti, long ttlSeconds) {
+        // 旧版本签发的 token 可能没有 jti；这类 token 只能等它自然过期。
+        // 现在签发的 token 都带 jti，注销后立即失效。
+        if (jti == null || jti.isBlank()) {
+            log.warn("注销时 token 缺少 jti，只能等待自然过期");
+            return;
+        }
+        tokenBlacklistService.revoke(jti, ttlSeconds);
+        log.info("用户注销成功: jti={}", jti);
     }
 
     /**

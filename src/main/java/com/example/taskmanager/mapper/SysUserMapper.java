@@ -28,4 +28,13 @@ public interface SysUserMapper {
      * @return 用户实体，不存在返回 null
      */
     SysUser selectByUsername(@Param("username") String username);
+
+    /**
+     * 按用户 ID 查询
+     * /auth/me 用，只取资料，不参与登录校验
+     *
+     * @param id 用户ID
+     * @return 用户实体，不存在返回 null
+     */
+    SysUser selectById(@Param("id") Long id);
 }

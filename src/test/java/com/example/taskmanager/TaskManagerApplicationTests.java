@@ -5,9 +5,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
+import com.example.taskmanager.support.TestTokenBlacklistConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.Rollback;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,7 @@ import java.util.List;
 @SpringBootTest
 @Transactional
 @Rollback
+@Import(TestTokenBlacklistConfig.class)
 @TestPropertySource(properties = "jwt.secret=test-only-secret-key-0123456789abcdef")
 class TaskManagerApplicationTests {
 

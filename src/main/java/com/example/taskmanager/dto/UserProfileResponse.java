@@ -1,0 +1,29 @@
+package com.example.taskmanager.dto;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+/**
+ * 当前登录用户信息
+ *
+ * 刻意不复用 LoginResponse：这里没有 token，也不该出现 token。
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Schema(description = "当前登录用户信息")
+public class UserProfileResponse {
+
+    @Schema(description = "用户ID", example = "1")
+    private Long id;
+
+    @Schema(description = "登录名", example = "admin")
+    private String username;
+
+    @Schema(description = "昵称", example = "管理员")
+    private String nickname;
+}

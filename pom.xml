@@ -45,6 +45,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Redis：注销后把 token 的 jti 记入黑名单，TTL 对齐 token 剩余寿命。
+             只做字符串读写，不引 Redisson 那套分布式锁；Lettuce 由 starter 自带。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
+
         <!-- MyBatis-Plus (含 MyBatis) -->
         <!-- 必须用 spring-boot3 专用 starter，它依赖 mybatis-spring 3.0.3，兼容 Spring 6 -->
         <!-- 旧的 mybatis-plus-boot-starter 依赖 mybatis-spring 2.1.2（Spring 5 专用），会报 factoryBeanObjectType 错误 -->

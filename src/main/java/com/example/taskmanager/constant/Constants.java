@@ -19,6 +19,7 @@ public class Constants {
         public static final int NOT_FOUND = 404;             // 资源不存在
         public static final int CONFLICT = 409;              // 资源冲突
         public static final int INTERNAL_ERROR = 500;        // 服务器内部错误
+        public static final int SERVICE_UNAVAILABLE = 503;   // 依赖服务不可用（Redis 等）
     }
 
     /**
@@ -43,6 +44,7 @@ public class Constants {
         public static final int TOKEN_INVALID = 30003;       // token 非法（签名错误、格式错误）
         public static final int TOKEN_EXPIRED = 30004;       // token 已过期
         public static final int USERNAME_TAKEN = 30005;      // 用户名已被占用
+        public static final int TOKEN_REVOKED = 30006;       // token 已注销（命中黑名单）
     }
 
     /**
