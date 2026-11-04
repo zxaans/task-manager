@@ -1,0 +1,289 @@
+/**
+ * 登录 / 注册页交互
+ */
+(function () {
+  "use strict";
+
+  var REMEMBER_KEY = "taskflow.rememberedUsername";
+  var $ = function (id) {
+    return document.getElementById(id);
+  };
+
+  var tabLogin = $("tabLogin");
+  var tabRegister = $("tabRegister");
+  var loginForm = $("loginForm");
+  var registerForm = $("registerForm");
+  var authTitle = $("authTitle");
+  var authSubtitle = $("authSubtitle");
+
+  var loginAlert = $("loginAlert");
+  var loginAlertText = $("loginAlertText");
+  var registerAlert = $("registerAlert");
+  var registerAlertText = $("registerAlertText");
+
+  var loginSubmit = $("loginSubmit");
+  var registerSubmit = $("registerSubmit");
+
+  /* ---------------- 已有登录态：直接进工作台 ---------------- */
+
+  if (TaskApi.isLoggedIn()) {
+    TaskApi.auth
+      .me()
+      .then(function () {
+        location.replace("app.html");
+      })
+      .catch(function () {
+        // token 失效：api.js 已清理本地会话，留在登录页即可
+      });
+  }
+
+  var flash = TaskApi.takeFlash();
+  if (flash) {
+    showAlert(loginAlert, loginAlertText, flash);
+  }
+
+  /* ---------------- 登录 / 注册切换 ---------------- */
+
+  function setTab(name) {
+    var isRegister = name === "register";
+
+    tabLogin.classList.toggle("is-active", !isRegister);
+    tabRegister.classList.toggle("is-active", isRegister);
+    tabLogin.setAttribute("aria-selected", String(!isRegister));
+    tabRegister.setAttribute("aria-selected", String(isRegister));
+
+    loginForm.hidden = isRegister;
+    registerForm.hidden = !isRegister;
+
+    authTitle.textContent = isRegister ? "创建你的账号" : "欢迎回来";
+    authSubtitle.textContent = isRegister
+      ? "填好账号信息，创建后直接进入工作台。"
+      : "登录后继续管理你的任务。";
+
+    if (history.replaceState) {
+      history.replaceState(null, "", isRegister ? "#register" : location.pathname + location.search);
+    }
+
+    window.setTimeout(function () {
+      var target = isRegister ? $("registerUsername") : $("loginUsername");
+      if (target) target.focus();
+    }, 40);
+  }
+
+  tabLogin.addEventListener("click", function () {
+    setTab("login");
+  });
+  tabRegister.addEventListener("click", function () {
+    setTab("register");
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function (btn) {
+    btn.addEventListener("click", function () {
+      setTab(btn.dataset.goto);
+    });
+  });
+
+  if (location.hash === "#register") {
+    setTab("register");
+  }
+
+  /* ---------------- 密码显示切换 ---------------- */
+
+  Array.prototype.forEach.call(document.querySelectorAll(".password-toggle"), function (btn) {
+    btn.addEventListener("click", function () {
+      var input = $(btn.dataset.target);
+      if (!input) return;
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.querySelector(".eye-open").hidden = show;
+      btn.querySelector(".eye-closed").hidden = !show;
+      btn.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+      btn.setAttribute("aria-pressed", String(show));
+      input.focus();
+    });
+  });
+
+  /* ---------------- 表单工具 ---------------- */
+
+  function setError(fieldId, errorId, message) {
+    var field = $(fieldId);
+    var error = $(errorId);
+    if (!field || !error) return;
+    field.classList.toggle("is-invalid", !!message);
+    error.textContent = message || "";
+    var input = field.querySelector("input");
+    if (input) input.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  function showAlert(box, textEl, message) {
+    textEl.textContent = message;
+    box.hidden = false;
+  }
+
+  function hideAlert(box) {
+    box.hidden = true;
+  }
+
+  function setLoading(button, loading, label) {
+    var labelEl = button.querySelector(".btn-label");
+    if (!labelEl) return;
+    if (loading) {
+      button.dataset.originalLabel = labelEl.textContent;
+      labelEl.textContent = label;
+      var spinner = document.createElement("span");
+      spinner.className = "spinner";
+      button.prepend(spinner);
+      button.classList.add("is-loading");
+      button.disabled = true;
+    } else {
+      var existing = button.querySelector(".spinner");
+      if (existing) existing.remove();
+      if (button.dataset.originalLabel) labelEl.textContent = button.dataset.originalLabel;
+      button.classList.remove("is-loading");
+      button.disabled = false;
+    }
+  }
+
+  function validateLogin() {
+    var ok = true;
+    var username = $("loginUsername").value.trim();
+    var password = $("loginPassword").value;
+
+    if (!username) {
+      setError("loginUsernameField", "loginUsernameError", "请输入用户名");
+      ok = false;
+    } else {
+      setError("loginUsernameField", "loginUsernameError", "");
+    }
+
+    if (!password) {
+      setError("loginPasswordField", "loginPasswordError", "请输入密码");
+      ok = false;
+    } else {
+      setError("loginPasswordField", "loginPasswordError", "");
+    }
+
+    return ok;
+  }
+
+  function validateRegister() {
+    var ok = true;
+    var username = $("registerUsername").value.trim();
+    var nickname = $("registerNickname").value.trim();
+    var password = $("registerPassword").value;
+    var confirm = $("registerConfirm").value;
+
+    if (!username) {
+      setError("registerUsernameField", "registerUsernameError", "请输入用户名");
+      ok = false;
+    } else if (!/^[A-Za-z0-9_]{4,50}$/.test(username)) {
+      setError("registerUsernameField", "registerUsernameError", "4-50 位，只能包含字母、数字、下划线");
+      ok = false;
+    } else {
+      setError("registerUsernameField", "registerUsernameError", "");
+    }
+
+    if (nickname.length > 50) {
+      setError("registerNicknameField", "registerNicknameError", "昵称不能超过 50 个字符");
+      ok = false;
+    } else {
+      setError("registerNicknameField", "registerNicknameError", "");
+    }
+
+    if (!password) {
+      setError("registerPasswordField", "registerPasswordError", "请输入密码");
+      ok = false;
+    } else if (password.length < 6 || password.length > 64) {
+      setError("registerPasswordField", "registerPasswordError", "密码长度需在 6-64 位之间");
+      ok = false;
+    } else {
+      setError("registerPasswordField", "registerPasswordError", "");
+    }
+
+    if (!confirm) {
+      setError("registerConfirmField", "registerConfirmError", "请再输入一次密码");
+      ok = false;
+    } else if (confirm !== password) {
+      setError("registerConfirmField", "registerConfirmError", "两次输入的密码不一致");
+      ok = false;
+    } else {
+      setError("registerConfirmField", "registerConfirmError", "");
+    }
+
+    return ok;
+  }
+
+  /* ---------------- 登录 ---------------- */
+
+  var remembered = localStorage.getItem(REMEMBER_KEY);
+  if (remembered) {
+    $("loginUsername").value = remembered;
+    $("rememberUsername").checked = true;
+  }
+
+  loginForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    hideAlert(loginAlert);
+    if (!validateLogin()) return;
+
+    setLoading(loginSubmit, true, "登录中…");
+    try {
+      var data = await TaskApi.auth.login({
+        username: $("loginUsername").value.trim(),
+        password: $("loginPassword").value
+      });
+
+      TaskApi.saveSession(data);
+      if ($("rememberUsername").checked) {
+        localStorage.setItem(REMEMBER_KEY, data.username);
+      } else {
+        localStorage.removeItem(REMEMBER_KEY);
+      }
+      location.replace("app.html");
+    } catch (err) {
+      showAlert(loginAlert, loginAlertText, err.message || "登录失败，请稍后重试");
+      setLoading(loginSubmit, false);
+    }
+  });
+
+  /* ---------------- 注册 ---------------- */
+
+  registerForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    hideAlert(registerAlert);
+    if (!validateRegister()) return;
+
+    setLoading(registerSubmit, true, "创建中…");
+    try {
+      var nickname = $("registerNickname").value.trim();
+      var data = await TaskApi.auth.register({
+        username: $("registerUsername").value.trim(),
+        password: $("registerPassword").value,
+        nickname: nickname || null
+      });
+
+      TaskApi.saveSession(data);
+      location.replace("app.html");
+    } catch (err) {
+      showAlert(registerAlert, registerAlertText, err.message || "注册失败，请稍后重试");
+      setLoading(registerSubmit, false);
+    }
+  });
+
+  /* ---------------- 输入时清掉旧错误 ---------------- */
+
+  [
+    ["loginUsername", "loginUsernameField", "loginUsernameError"],
+    ["loginPassword", "loginPasswordField", "loginPasswordError"],
+    ["registerUsername", "registerUsernameField", "registerUsernameError"],
+    ["registerNickname", "registerNicknameField", "registerNicknameError"],
+    ["registerPassword", "registerPasswordField", "registerPasswordError"],
+    ["registerConfirm", "registerConfirmField", "registerConfirmError"]
+  ].forEach(function (map) {
+    var input = $(map[0]);
+    if (!input) return;
+    input.addEventListener("input", function () {
+      setError(map[1], map[2], "");
+      hideAlert(input.closest("form") === registerForm ? registerAlert : loginAlert);
+    });
+  });
+})();

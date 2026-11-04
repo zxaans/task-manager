@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="TaskFlow 任务工作台">
+  <title>任务工作台 · TaskFlow</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app-body-wrap">
+
+  <!-- ============ 顶栏 ============ -->
+  <header class="topbar">
+    <a class="topbar-brand" href="app.html" aria-label="TaskFlow 首页">
+      <span class="logo-mark" aria-hidden="true">
+        <svg viewBox="0 0 44 44" fill="none">
+          <rect width="44" height="44" rx="13" fill="url(#topbarGrad)"/>
+          <defs>
+            <linearGradient id="topbarGrad" x1="0" y1="0" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#1D84D8"/>
+              <stop offset="1" stop-color="#21B6C9"/>
+            </linearGradient>
+          </defs>
+          <path d="M11 26.5c3.6 0 4.4-9 8-9s3.6 12 7.6 12S31 17 34 17"
+                stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <div>
+        <strong>TaskFlow</strong>
+        <span>Task workspace</span>
+      </div>
+    </a>
+
+    <span class="topbar-divider" aria-hidden="true"></span>
+    <span class="topbar-crumb">任务工作台</span>
+
+    <div class="topbar-spacer"></div>
+
+    <button class="icon-btn" id="refreshBtn" type="button" title="刷新数据" aria-label="刷新数据">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>
+      </svg>
+    </button>
+
+    <div class="user-menu" id="userMenu">
+      <button class="user-trigger" id="userTrigger" type="button"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="userDropdown">
+        <span class="avatar" id="userAvatar">·</span>
+        <span class="user-meta">
+          <strong id="userNickname">加载中</strong>
+          <span id="userUsername">—</span>
+        </span>
+        <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+
+      <div class="user-dropdown" id="userDropdown" role="menu" aria-labelledby="userTrigger">
+        <div class="user-dropdown-head">
+          <strong id="menuNickname">—</strong>
+          <span id="menuUsername">—</span>
+        </div>
+        <button class="menu-item" id="refreshProfileBtn" type="button" role="menuitem" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          刷新账号信息
+        </button>
+        <button class="menu-item menu-item-danger" id="logoutBtn" type="button" role="menuitem" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
+          </svg>
+          退出登录
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-body">
+
+    <!-- ============ 侧边栏 ============ -->
+    <aside class="sidebar">
+      <div class="sidebar-label">任务视图</div>
+      <nav class="sidebar-nav" aria-label="任务筛选">
+        <button class="nav-item is-active" type="button" data-status="">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>
+          </svg>
+          全部任务
+          <span class="nav-count" id="countAll">0</span>
+        </button>
+        <button class="nav-item" type="button" data-status="0">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+          </svg>
+          待办
+          <span class="nav-count" id="countTodo">0</span>
+        </button>
+        <button class="nav-item" type="button" data-status="1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="M12 12 16 8"/>
+          </svg>
+          进行中
+          <span class="nav-count" id="countDoing">0</span>
+        </button>
+        <button class="nav-item" type="button" data-status="2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>
+          </svg>
+          已完成
+          <span class="nav-count" id="countDone">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <strong>节奏提示</strong>
+        <p id="sidebarTip">先把最重要的那件做完，剩下的会变轻。</p>
+      </div>
+    </aside>
+
+    <!-- ============ 主内容 ============ -->
+    <main class="content">
+      <section class="page-head">
+        <div>
+          <div class="page-eyebrow" id="todayLabel">—</div>
+          <h1 id="greeting">你好</h1>
+          <p class="subline" id="greetingSub">正在加载你的任务…</p>
+        </div>
+        <div class="page-actions">
+          <button class="btn btn-ghost" id="refreshBtnMobile" type="button">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>
+            </svg>
+            刷新
+          </button>
+          <button class="btn btn-primary" id="newTaskBtn" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14"/><path d="M5 12h14"/>
+            </svg>
+            新建任务
+          </button>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="任务统计">
+        <article class="stat-card stat-todo">
+          <div class="stat-top">
+            <span class="stat-label">待办</span>
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+              </svg>
+            </span>
+          </div>
+          <div class="stat-value" id="statTodo">0</div>
+          <div class="stat-caption">等待开始处理</div>
+        </article>
+
+        <article class="stat-card stat-doing">
+          <div class="stat-top">
+            <span class="stat-label">进行中</span>
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><path d="M12 12 16 8"/>
+              </svg>
+            </span>
+          </div>
+          <div class="stat-value" id="statDoing">0</div>
+          <div class="stat-caption">正在推进</div>
+        </article>
+
+        <article class="stat-card stat-done">
+          <div class="stat-top">
+            <span class="stat-label">已完成</span>
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>
+              </svg>
+            </span>
+          </div>
+          <div class="stat-value" id="statDone">0</div>
+          <div class="stat-caption">已经收尾</div>
+        </article>
+
+        <article class="stat-card stat-rate">
+          <div class="stat-top">
+            <span class="stat-label">完成率</span>
+            <span class="stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>
+              </svg>
+            </span>
+          </div>
+          <div class="stat-value" id="statRate">0%</div>
+          <div class="stat-caption">全部任务的完成比例</div>
+        </article>
+      </section>
+
+      <section class="panel" aria-label="任务列表">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">
+              <span id="listTitle">全部任务</span>
+              <span class="count" id="listCount">0</span>
+            </div>
+            <div class="panel-sub" id="listSubtitle">按创建时间倒序排列</div>
+          </div>
+          <div class="panel-tools">
+            <button class="btn btn-ghost btn-sm" id="panelRefreshBtn" type="button">刷新列表</button>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          <div class="task-list" id="taskList" aria-live="polite"></div>
+        </div>
+
+        <div class="pagination" id="pagination" hidden>
+          <span class="page-info" id="pageInfo">第 1 / 1 页</span>
+          <div class="page-buttons">
+            <button class="page-btn" id="prevPage" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m15 18-6-6 6-6"/>
+              </svg>
+              上一页
+            </button>
+            <button class="page-btn" id="nextPage" type="button">
+              下一页
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m9 18 6-6-6-6"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ============ 新建 / 编辑任务弹窗 ============ -->
+<div class="modal-backdrop" id="taskModal" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="taskModalTitle">新建任务</h2>
+        <p class="modal-subtitle" id="taskModalSubtitle">写清楚要做什么，之后就不用再想。</p>
+      </div>
+      <button class="modal-close" type="button" data-close="taskModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="taskForm" novalidate>
+      <div class="modal-body">
+        <div class="alert alert-error" id="taskAlert" role="alert" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+          </svg>
+          <span id="taskAlertText"></span>
+        </div>
+
+        <input type="hidden" id="taskId">
+
+        <div class="field" id="taskTitleField">
+          <label for="taskTitle">任务标题</label>
+          <div class="control">
+            <input class="input" id="taskTitle" type="text" maxlength="100"
+                   placeholder="例如：整理本周的周报" required>
+          </div>
+          <span class="field-error" id="taskTitleError"></span>
+        </div>
+
+        <div class="field" id="taskDescField">
+          <label for="taskDesc">描述 <span class="hint">（选填）</span></label>
+          <textarea class="input" id="taskDesc" maxlength="500" rows="4"
+                    placeholder="补充背景、目标或验收标准"></textarea>
+          <span class="char-count"><span id="descCount">0</span> / 500</span>
+          <span class="field-error" id="taskDescError"></span>
+        </div>
+
+        <div class="field" id="taskPriorityField">
+          <label>优先级</label>
+          <div class="segmented">
+            <input type="radio" name="priority" id="priorityLow" value="0">
+            <label for="priorityLow">低</label>
+            <input type="radio" name="priority" id="priorityMedium" value="1" checked>
+            <label for="priorityMedium">中</label>
+            <input type="radio" name="priority" id="priorityHigh" value="2">
+            <label for="priorityHigh">高</label>
+          </div>
+          <span class="field-error" id="taskPriorityError"></span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="taskModal">取消</button>
+        <button class="btn btn-primary" id="taskSubmit" type="submit">保存任务</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ 删除确认弹窗 ============ -->
+<div class="modal-backdrop" id="confirmModal" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="confirmTitle">删除任务</h2>
+        <p class="modal-subtitle" id="confirmMessage">删除后无法恢复，确定继续吗？</p>
+      </div>
+      <button class="modal-close" type="button" data-close="confirmModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" type="button" data-close="confirmModal">取消</button>
+      <button class="btn btn-danger" id="confirmDeleteBtn" type="button">删除</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

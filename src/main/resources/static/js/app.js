@@ -1,0 +1,718 @@
+/**
+ * 任务工作台
+ *
+ * 数据流：TaskApi -> state -> render
+ * 所有用户输入在拼进 innerHTML 前都经过 escapeHtml。
+ */
+(function () {
+  "use strict";
+
+  var PAGE_SIZE = 8;
+  var STATUS_TODO = 0;
+  var STATUS_DOING = 1;
+  var STATUS_DONE = 2;
+
+  var state = {
+    status: null,
+    pageNum: 1,
+    pageSize: PAGE_SIZE,
+    total: 0,
+    totalPages: 0,
+    tasks: new Map(),
+    me: TaskApi.getUser() || null,
+    pendingDelete: null
+  };
+
+  var taskRequestId = 0;
+  var lastFocused = null;
+
+  var $ = function (id) {
+    return document.getElementById(id);
+  };
+
+  var el = {
+    todayLabel: $("todayLabel"),
+    greeting: $("greeting"),
+    greetingSub: $("greetingSub"),
+    sidebarTip: $("sidebarTip"),
+
+    statTodo: $("statTodo"),
+    statDoing: $("statDoing"),
+    statDone: $("statDone"),
+    statRate: $("statRate"),
+
+    countAll: $("countAll"),
+    countTodo: $("countTodo"),
+    countDoing: $("countDoing"),
+    countDone: $("countDone"),
+
+    listTitle: $("listTitle"),
+    listCount: $("listCount"),
+    listSubtitle: $("listSubtitle"),
+    taskList: $("taskList"),
+
+    pagination: $("pagination"),
+    pageInfo: $("pageInfo"),
+    prevPage: $("prevPage"),
+    nextPage: $("nextPage"),
+
+    userMenu: $("userMenu"),
+    userTrigger: $("userTrigger"),
+    userDropdown: $("userDropdown"),
+    userAvatar: $("userAvatar"),
+    userNickname: $("userNickname"),
+    userUsername: $("userUsername"),
+    menuNickname: $("menuNickname"),
+    menuUsername: $("menuUsername"),
+    logoutBtn: $("logoutBtn"),
+    refreshProfileBtn: $("refreshProfileBtn"),
+
+    taskModal: $("taskModal"),
+    taskModalTitle: $("taskModalTitle"),
+    taskModalSubtitle: $("taskModalSubtitle"),
+    taskForm: $("taskForm"),
+    taskId: $("taskId"),
+    taskTitle: $("taskTitle"),
+    taskDesc: $("taskDesc"),
+    descCount: $("descCount"),
+    taskSubmit: $("taskSubmit"),
+    taskAlert: $("taskAlert"),
+    taskAlertText: $("taskAlertText"),
+
+    confirmModal: $("confirmModal"),
+    confirmMessage: $("confirmMessage"),
+    confirmDeleteBtn: $("confirmDeleteBtn")
+  };
+
+  if (!TaskApi.isLoggedIn()) {
+    TaskApi.goLogin();
+    return;
+  }
+
+  /* ================= 渲染 ================= */
+
+  function renderUser(user) {
+    if (!user) return;
+    state.me = user;
+    var nickname = user.nickname || user.username || "用户";
+    var username = user.username || "";
+
+    el.userNickname.textContent = nickname;
+    el.userUsername.textContent = username;
+    el.menuNickname.textContent = nickname;
+    el.menuUsername.textContent = username;
+    el.userAvatar.textContent = Array.from(nickname)[0] || "·";
+    document.title = nickname + " · TaskFlow";
+    renderGreeting();
+  }
+
+  function renderGreeting() {
+    var hour = new Date().getHours();
+    var word = hour < 6 ? "夜深了" : hour < 11 ? "早上好" : hour < 14 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+    var nickname = (state.me && (state.me.nickname || state.me.username)) || "";
+    el.greeting.textContent = word + (nickname ? "，" + nickname : "");
+  }
+
+  function renderToday() {
+    var now = new Date();
+    var weekdays = ["日", "一", "二", "三", "四", "五", "六"];
+    el.todayLabel.textContent =
+      now.getFullYear() + " 年 " + (now.getMonth() + 1) + " 月 " + now.getDate() +
+      " 日 · 星期" + weekdays[now.getDay()];
+  }
+
+  function priorityMeta(value) {
+    var priority = Number(value);
+    if (priority === 0) return { cls: "pill-low", label: "低优先级" };
+    if (priority === 2) return { cls: "pill-high", label: "高优先级" };
+    return { cls: "pill-medium", label: "中优先级" };
+  }
+
+  var CHECK_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L19 7"/></svg>';
+
+  function taskRow(task) {
+    var id = Number(task.id);
+    var status = Number(task.status === null || task.status === undefined ? STATUS_TODO : task.status);
+    var title = TaskApi.escapeHtml(task.title || "未命名任务");
+    var desc = task.description
+      ? '<p class="task-desc">' + TaskApi.escapeHtml(task.description) + "</p>"
+      : "";
+    var priority = priorityMeta(task.priority);
+
+    var toggleClass = status === STATUS_DOING ? "st-doing" : status === STATUS_DONE ? "st-done" : "st-todo";
+    var toggleLabel = status === STATUS_TODO ? "开始任务" : status === STATUS_DOING ? "标记完成" : "已完成";
+    var toggleAction = status === STATUS_TODO ? "start" : status === STATUS_DOING ? "complete" : "none";
+    var toggleDisabled = status === STATUS_DONE ? ' disabled aria-disabled="true"' : "";
+    var toggleContent = status === STATUS_DONE ? CHECK_ICON : "";
+
+    var actions = "";
+    if (status === STATUS_TODO) {
+      actions += '<button class="task-action primary" type="button" data-action="start">开始</button>';
+    } else if (status === STATUS_DOING) {
+      actions += '<button class="task-action primary" type="button" data-action="complete">完成</button>';
+    }
+    actions += '<button class="task-action" type="button" data-action="edit">编辑</button>';
+    // 后端规则：只有待办能删（Service 里 canStart() 校验）。
+    // 前端不摆一个必然失败的按钮，免得用户点完才知道不行。
+    if (status === STATUS_TODO) {
+      actions += '<button class="task-action danger" type="button" data-action="delete">删除</button>';
+    }
+
+    return (
+      '<article class="task-item' + (status === STATUS_DONE ? " is-done" : "") + '" data-id="' + id + '">' +
+        '<button class="status-toggle ' + toggleClass + '" type="button" data-action="' + toggleAction + '"' +
+          toggleDisabled + ' title="' + toggleLabel + '" aria-label="' + toggleLabel + '">' +
+          toggleContent +
+        "</button>" +
+        '<div class="task-main">' +
+          '<div class="task-title-row">' +
+            '<h3 class="task-title">' + title + "</h3>" +
+            '<span class="pill ' + priority.cls + '">' + priority.label + "</span>" +
+          "</div>" +
+          desc +
+          '<div class="task-meta">' +
+            "<span>#" + id + "</span>" +
+            "<span>创建于 " + TaskApi.formatRelative(task.createTime) + "</span>" +
+            (status === STATUS_DONE && task.updateTime
+              ? "<span>完成于 " + TaskApi.formatRelative(task.updateTime) + "</span>"
+              : "") +
+          "</div>" +
+        "</div>" +
+        '<div class="task-actions">' + actions + "</div>" +
+      "</article>"
+    );
+  }
+
+  var EMPTY_ICON =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>';
+
+  function emptyState() {
+    var filtered = state.status !== null;
+    return (
+      '<div class="empty-state">' +
+        '<div class="empty-art">' + EMPTY_ICON + "</div>" +
+        "<h3>" + (filtered ? "这个视图还是空的" : "还没有任务") + "</h3>" +
+        "<p>" + (filtered
+          ? "换个筛选看看，或者把下一件要做的事记下来。"
+          : "把脑子里悬着的那件事写下来，从第一条开始。") + "</p>" +
+        '<button class="btn btn-primary" type="button" data-action="new">新建任务</button>' +
+      "</div>"
+    );
+  }
+
+  function errorState(message) {
+    return (
+      '<div class="empty-state">' +
+        '<div class="empty-art" style="color:#d6404a;background:linear-gradient(160deg,#fdeef0,#fbe3e6)">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>' +
+        "</div>" +
+        "<h3>列表加载失败</h3>" +
+        "<p>" + TaskApi.escapeHtml(message || "请稍后重试") + "</p>" +
+        '<button class="btn btn-ghost" type="button" data-action="retry">重新加载</button>' +
+      "</div>"
+    );
+  }
+
+  function renderSkeleton() {
+    var row =
+      '<div class="task-skeleton">' +
+        '<div class="skeleton sk-circle"></div>' +
+        '<div class="sk-lines">' +
+          '<div class="skeleton sk-line w-40"></div>' +
+          '<div class="skeleton sk-line w-75"></div>' +
+        "</div>" +
+      "</div>";
+    el.taskList.innerHTML = Array.from({ length: 4 }, function () {
+      return row;
+    }).join("");
+  }
+
+  function renderTasks(tasks) {
+    if (!tasks.length) {
+      el.taskList.innerHTML = emptyState();
+      return;
+    }
+    el.taskList.innerHTML = tasks.map(taskRow).join("");
+  }
+
+  function renderPagination(page) {
+    el.pagination.hidden = !page.total;
+    el.pageInfo.textContent = "共 " + page.total + " 条 · 第 " + page.pageNum + " / " + Math.max(page.totalPages, 1) + " 页";
+    el.prevPage.disabled = page.pageNum <= 1;
+    el.nextPage.disabled = page.pageNum >= page.totalPages;
+  }
+
+  function updateListHeading() {
+    var title = "全部任务";
+    var subtitle = "按创建时间倒序排列";
+    if (state.status === STATUS_TODO) {
+      title = "待办";
+      subtitle = "还没开始的任务，挑一件先做";
+    } else if (state.status === STATUS_DOING) {
+      title = "进行中";
+      subtitle = "正在推进的任务";
+    } else if (state.status === STATUS_DONE) {
+      title = "已完成";
+      subtitle = "已经收尾的任务";
+    }
+    el.listTitle.textContent = title;
+    el.listSubtitle.textContent = subtitle;
+  }
+
+  function updateSummary(todo, doing, done, total) {
+    el.countAll.textContent = total;
+    el.countTodo.textContent = todo;
+    el.countDoing.textContent = doing;
+    el.countDone.textContent = done;
+
+    el.statTodo.textContent = todo;
+    el.statDoing.textContent = doing;
+    el.statDone.textContent = done;
+    el.statRate.textContent = (total ? Math.round((done * 100) / total) : 0) + "%";
+
+    if (total === 0) {
+      el.greetingSub.textContent = "还没有任务，先写下第一件要做的事。";
+      el.sidebarTip.textContent = "空白也是一种状态，写下一件小事就能开始。";
+    } else if (todo === 0 && doing === 0) {
+      el.greetingSub.textContent = "手头的任务都完成了，今天可以收工。";
+      el.sidebarTip.textContent = "待办清空了，给自己留点空白。";
+    } else {
+      el.greetingSub.textContent = todo + " 个待办，" + doing + " 个进行中。一件一件来。";
+      el.sidebarTip.textContent = todo > 0
+        ? "还有 " + todo + " 件待办，先挑最重要的一件开始。"
+        : doing + " 件正在推进，保持节奏。";
+    }
+  }
+
+  /* ================= 数据加载 ================= */
+
+  async function loadStats() {
+    try {
+      var stats = await TaskApi.tasks.statistics();
+      var map = { 0: 0, 1: 0, 2: 0 };
+      (stats || []).forEach(function (item) {
+        var status = Number(item.status);
+        if (map[status] !== undefined) map[status] = Number(item.count) || 0;
+      });
+      var total = map[0] + map[1] + map[2];
+      updateSummary(map[0], map[1], map[2], total);
+      return true;
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "统计加载失败", "error");
+      return false;
+    }
+  }
+
+  async function loadTasks() {
+    var requestId = ++taskRequestId;
+    renderSkeleton();
+
+    try {
+      var page = await TaskApi.tasks.list({
+        pageNum: state.pageNum,
+        pageSize: state.pageSize,
+        status: state.status
+      });
+      if (requestId !== taskRequestId) return true;
+
+      state.total = page.total;
+      state.totalPages = page.totalPages;
+      state.tasks.clear();
+      (page.list || []).forEach(function (task) {
+        state.tasks.set(Number(task.id), task);
+      });
+
+      renderTasks(page.list || []);
+      renderPagination(page);
+      el.listCount.textContent = page.total;
+      return true;
+    } catch (err) {
+      if (requestId !== taskRequestId) return false;
+      if (err.status !== 401) {
+        el.taskList.innerHTML = errorState(err.message);
+        el.pagination.hidden = true;
+        TaskApi.toast(err.message || "任务加载失败", "error");
+      }
+      return false;
+    }
+  }
+
+  async function refreshAll(showToast) {
+    var results = await Promise.all([loadTasks(), loadStats()]);
+    if (showToast) {
+      var ok = results[0] && results[1];
+      TaskApi.toast(ok ? "数据已刷新" : "部分数据加载失败", ok ? "success" : "error");
+    }
+  }
+
+  function applyFilter(status) {
+    state.status = status;
+    state.pageNum = 1;
+
+    Array.prototype.forEach.call(document.querySelectorAll(".nav-item"), function (btn) {
+      var value = btn.dataset.status === "" ? null : Number(btn.dataset.status);
+      btn.classList.toggle("is-active", value === status);
+    });
+
+    updateListHeading();
+    loadTasks();
+  }
+
+  async function changeStatus(id, status, trigger) {
+    if (trigger) trigger.disabled = true;
+    try {
+      await TaskApi.tasks.updateStatus(id, status);
+      TaskApi.toast(status === STATUS_DOING ? "任务已开始" : "任务已完成", "success");
+      await Promise.all([loadTasks(), loadStats()]);
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "状态更新失败", "error");
+      if (trigger) trigger.disabled = false;
+    }
+  }
+
+  /* ================= 弹窗 ================= */
+
+  function openModal(id) {
+    var backdrop = $(id);
+    if (!backdrop) return;
+    lastFocused = document.activeElement;
+    backdrop.classList.add("is-open");
+    backdrop.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+
+    var first = backdrop.querySelector("input:not([type=hidden]), textarea, button");
+    if (first) {
+      window.setTimeout(function () {
+        first.focus();
+      }, 60);
+    }
+  }
+
+  function closeModal(id) {
+    var backdrop = $(id);
+    if (!backdrop) return;
+    backdrop.classList.remove("is-open");
+    backdrop.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+
+    if (id === "confirmModal") {
+      state.pendingDelete = null;
+    }
+    if (lastFocused && typeof lastFocused.focus === "function") {
+      lastFocused.focus();
+    }
+  }
+
+  function setTaskError(fieldId, errorId, message) {
+    var field = $(fieldId);
+    var error = $(errorId);
+    field.classList.toggle("is-invalid", !!message);
+    error.textContent = message || "";
+    var input = field.querySelector("input, textarea");
+    if (input) input.setAttribute("aria-invalid", message ? "true" : "false");
+  }
+
+  function updateDescCount() {
+    el.descCount.textContent = el.taskDesc.value.length;
+  }
+
+  function openTaskModal(task) {
+    el.taskForm.reset();
+    el.taskAlert.hidden = true;
+    setTaskError("taskTitleField", "taskTitleError", "");
+    setTaskError("taskDescField", "taskDescError", "");
+
+    if (task) {
+      el.taskModalTitle.textContent = "编辑任务";
+      el.taskModalSubtitle.textContent = "改完记得保存，任务状态不会在这里变化。";
+      el.taskSubmit.textContent = "保存修改";
+      el.taskId.value = task.id;
+      el.taskTitle.value = task.title || "";
+      el.taskDesc.value = task.description || "";
+      var priority = Number(task.priority === null || task.priority === undefined ? 1 : task.priority);
+      var radio = document.querySelector('input[name="priority"][value="' + priority + '"]');
+      if (radio) radio.checked = true;
+    } else {
+      el.taskModalTitle.textContent = "新建任务";
+      el.taskModalSubtitle.textContent = "写清楚要做什么，之后就不用再想。";
+      el.taskSubmit.textContent = "创建任务";
+      el.taskId.value = "";
+      document.querySelector('input[name="priority"][value="1"]').checked = true;
+    }
+
+    updateDescCount();
+    openModal("taskModal");
+  }
+
+  function openDeleteModal(task) {
+    if (!task) return;
+    state.pendingDelete = task;
+    el.confirmMessage.textContent = "确定删除「" + (task.title || "未命名任务") + "」吗？删除后无法恢复。";
+    openModal("confirmModal");
+  }
+
+  el.taskForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    el.taskAlert.hidden = true;
+
+    var title = el.taskTitle.value.trim();
+    var description = el.taskDesc.value.trim();
+    var checked = document.querySelector('input[name="priority"]:checked');
+    var priority = checked ? Number(checked.value) : 1;
+    var id = el.taskId.value ? Number(el.taskId.value) : null;
+    var valid = true;
+
+    if (!title) {
+      setTaskError("taskTitleField", "taskTitleError", "请输入任务标题");
+      valid = false;
+    } else if (title.length > 100) {
+      setTaskError("taskTitleField", "taskTitleError", "标题不能超过 100 个字符");
+      valid = false;
+    } else {
+      setTaskError("taskTitleField", "taskTitleError", "");
+    }
+
+    if (description.length > 500) {
+      setTaskError("taskDescField", "taskDescError", "描述不能超过 500 个字符");
+      valid = false;
+    } else {
+      setTaskError("taskDescField", "taskDescError", "");
+    }
+
+    if (!valid) return;
+
+    var originalLabel = el.taskSubmit.textContent;
+    el.taskSubmit.disabled = true;
+    el.taskSubmit.textContent = id ? "保存中…" : "创建中…";
+
+    try {
+      if (id) {
+        await TaskApi.tasks.update(id, { title: title, description: description, priority: priority });
+        TaskApi.toast("任务已更新", "success");
+      } else {
+        await TaskApi.tasks.create({ title: title, description: description, priority: priority });
+        TaskApi.toast("任务已创建", "success");
+      }
+      closeModal("taskModal");
+      if (!id) {
+        // 新任务一定是待办：当前筛的是「进行中 / 已完成」就切回全部，
+        // 否则留在原筛选，避免用户刚建完任务视角被莫名重置
+        if (state.status !== null && state.status !== STATUS_TODO) {
+          applyFilter(null);
+          await loadStats();
+          return;
+        }
+        state.pageNum = 1;
+      }
+      await refreshAll(false);
+    } catch (err) {
+      if (err.status !== 401) {
+        el.taskAlertText.textContent = err.message || "保存失败，请稍后重试";
+        el.taskAlert.hidden = false;
+      }
+    } finally {
+      el.taskSubmit.disabled = false;
+      el.taskSubmit.textContent = originalLabel;
+    }
+  });
+
+  el.taskDesc.addEventListener("input", updateDescCount);
+
+  el.confirmDeleteBtn.addEventListener("click", async function () {
+    var task = state.pendingDelete;
+    if (!task) return;
+
+    var originalLabel = el.confirmDeleteBtn.textContent;
+    el.confirmDeleteBtn.disabled = true;
+    el.confirmDeleteBtn.textContent = "删除中…";
+
+    try {
+      await TaskApi.tasks.remove(task.id);
+      closeModal("confirmModal");
+      TaskApi.toast("任务已删除", "success");
+
+      if (state.tasks.size === 1 && state.pageNum > 1) {
+        state.pageNum -= 1;
+      }
+      await refreshAll(false);
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "删除失败", "error");
+    } finally {
+      el.confirmDeleteBtn.disabled = false;
+      el.confirmDeleteBtn.textContent = originalLabel;
+    }
+  });
+
+  /* ================= 事件绑定 ================= */
+
+  el.taskList.addEventListener("click", function (event) {
+    var trigger = event.target.closest("[data-action]");
+    if (!trigger || !el.taskList.contains(trigger)) return;
+
+    var action = trigger.dataset.action;
+    if (action === "new") {
+      openTaskModal(null);
+      return;
+    }
+    if (action === "retry") {
+      loadTasks();
+      loadStats();
+      return;
+    }
+
+    var item = trigger.closest(".task-item");
+    if (!item) return;
+    var id = Number(item.dataset.id);
+    var task = state.tasks.get(id);
+
+    if (action === "edit") {
+      openTaskModal(task);
+    } else if (action === "delete") {
+      openDeleteModal(task);
+    } else if (action === "start") {
+      changeStatus(id, STATUS_DOING, trigger);
+    } else if (action === "complete") {
+      changeStatus(id, STATUS_DONE, trigger);
+    }
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".nav-item"), function (btn) {
+    btn.addEventListener("click", function () {
+      applyFilter(btn.dataset.status === "" ? null : Number(btn.dataset.status));
+    });
+  });
+
+  el.prevPage.addEventListener("click", function () {
+    if (state.pageNum > 1) {
+      state.pageNum -= 1;
+      loadTasks();
+    }
+  });
+
+  el.nextPage.addEventListener("click", function () {
+    if (state.pageNum < state.totalPages) {
+      state.pageNum += 1;
+      loadTasks();
+    }
+  });
+
+  ["refreshBtn", "refreshBtnMobile", "panelRefreshBtn"].forEach(function (id) {
+    var btn = $(id);
+    if (!btn) return;
+    btn.addEventListener("click", function () {
+      refreshAll(true);
+    });
+  });
+
+  $("newTaskBtn").addEventListener("click", function () {
+    openTaskModal(null);
+  });
+
+  // 弹窗关闭：右上角 ×、取消按钮、点遮罩
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (btn) {
+    btn.addEventListener("click", function () {
+      closeModal(btn.dataset.close);
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".modal-backdrop"), function (backdrop) {
+    backdrop.addEventListener("click", function (event) {
+      if (event.target === backdrop) closeModal(backdrop.id);
+    });
+  });
+
+  /* ---------- 用户菜单 ---------- */
+
+  function setMenu(open) {
+    el.userMenu.classList.toggle("is-open", open);
+    el.userTrigger.setAttribute("aria-expanded", String(open));
+    Array.prototype.forEach.call(el.userDropdown.querySelectorAll(".menu-item"), function (item) {
+      item.tabIndex = open ? 0 : -1;
+    });
+  }
+
+  el.userTrigger.addEventListener("click", function () {
+    setMenu(!el.userMenu.classList.contains("is-open"));
+  });
+
+  el.userTrigger.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setMenu(true);
+      var first = el.userDropdown.querySelector(".menu-item");
+      if (first) first.focus();
+    }
+  });
+
+  document.addEventListener("click", function (event) {
+    if (!el.userMenu.contains(event.target)) setMenu(false);
+  });
+
+  el.refreshProfileBtn.addEventListener("click", async function () {
+    setMenu(false);
+    try {
+      var profile = await TaskApi.auth.me();
+      TaskApi.updateUser(profile);
+      renderUser(profile);
+      TaskApi.toast("账号信息已刷新", "success");
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "账号信息刷新失败", "error");
+    }
+  });
+
+  el.logoutBtn.addEventListener("click", async function () {
+    setMenu(false);
+    el.logoutBtn.disabled = true;
+    try {
+      // 服务端把 jti 写进 Redis 黑名单；即使请求失败，本地也要清干净
+      await TaskApi.auth.logout();
+    } catch (err) {
+      // token 已经失效时 logout 会 401，忽略即可
+    } finally {
+      TaskApi.clearSession();
+      // 带一句提示回登录页，不然用户会怀疑是不是点错了
+      TaskApi.goLogin("已退出登录");
+    }
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    if (el.taskModal.classList.contains("is-open")) {
+      closeModal("taskModal");
+    } else if (el.confirmModal.classList.contains("is-open")) {
+      closeModal("confirmModal");
+    } else if (el.userMenu.classList.contains("is-open")) {
+      setMenu(false);
+      el.userTrigger.focus();
+    }
+  });
+
+  // 新建任务弹窗里 Ctrl/Cmd + Enter 直接提交
+  el.taskForm.addEventListener("keydown", function (event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      if (typeof el.taskForm.requestSubmit === "function") {
+        el.taskForm.requestSubmit();
+      }
+    }
+  });
+
+  /* ================= 启动 ================= */
+
+  renderToday();
+  if (state.me) renderUser(state.me);
+
+  TaskApi.auth
+    .me()
+    .then(function (profile) {
+      var merged = TaskApi.updateUser(profile);
+      renderUser(merged);
+    })
+    .catch(function () {
+      // 401 已由 api.js 跳登录，其余错误不阻塞页面
+    });
+
+  updateListHeading();
+  refreshAll(false);
+})();
