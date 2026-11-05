@@ -159,8 +159,8 @@ class TaskManagerApplicationTests {
                 .build();
         Task created = taskService.create(TEST_USER_ID, task);
 
-        // When: 删除任务
-        taskService.delete(TEST_USER_ID, created.getId());
+        // When: 删除任务（待办状态不需要密码）
+        taskService.delete(TEST_USER_ID, created.getId(), null);
 
         // Then: 验证已删除
         try {

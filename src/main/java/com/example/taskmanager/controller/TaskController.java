@@ -2,6 +2,7 @@ package com.example.taskmanager.controller;
 
 import com.example.taskmanager.common.PageResult;
 import com.example.taskmanager.common.Result;
+import com.example.taskmanager.dto.DeleteTaskRequest;
 import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
@@ -107,19 +108,25 @@ public class TaskController {
 
     /**
      * 删除任务
-     * 
+     *
+     * 任何状态的任务都能删。已完成的任务额外要求登录密码：
+     * 密码放在请求体而不是查询参数里，免得被访问日志、浏览器历史记下来。
+     *
      * @param userId 当前登录用户ID
      * @param id 任务ID
+     * @param request 删除请求，仅删除已完成任务时需要 password
      * @return 空结果
      */
     @DeleteMapping("/{id}")
-    @Operation(summary = "删除任务", description = "删除待办状态的任务，进行中/已完成不可删除，只能删自己的任务")
+    @Operation(summary = "删除任务", description = "任何状态都能删；删除已完成任务需要在请求体里带当前账号密码，只能删自己的任务")
     public Result<Void> delete(
             @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
-            @PathVariable @NotNull @Min(1) Long id) {
-        log.info("删除任务请求: userId={}, id={}", userId, id);
-        taskService.delete(userId, id);
+            @PathVariable @NotNull @Min(1) Long id,
+            @Valid @RequestBody(required = false) DeleteTaskRequest request) {
+        String password = request == null ? null : request.getPassword();
+        log.info("删除任务请求: userId={}, id={}, 带密码={}", userId, id, password != null);
+        taskService.delete(userId, id, password);
         return Result.success();
     }
 

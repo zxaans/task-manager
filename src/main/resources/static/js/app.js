@@ -81,7 +81,12 @@
 
     confirmModal: $("confirmModal"),
     confirmMessage: $("confirmMessage"),
-    confirmDeleteBtn: $("confirmDeleteBtn")
+    confirmDeleteBtn: $("confirmDeleteBtn"),
+    deletePasswordField: $("deletePasswordField"),
+    deletePassword: $("deletePassword"),
+    deletePasswordError: $("deletePasswordError"),
+    deleteAlert: $("deleteAlert"),
+    deleteAlertText: $("deleteAlertText")
   };
 
   if (!TaskApi.isLoggedIn()) {
@@ -153,11 +158,9 @@
       actions += '<button class="task-action primary" type="button" data-action="complete">完成</button>';
     }
     actions += '<button class="task-action" type="button" data-action="edit">编辑</button>';
-    // 后端规则：只有待办能删（Service 里 canStart() 校验）。
-    // 前端不摆一个必然失败的按钮，免得用户点完才知道不行。
-    if (status === STATUS_TODO) {
-      actions += '<button class="task-action danger" type="button" data-action="delete">删除</button>';
-    }
+    // 任何状态都能删。已完成的任务弹窗里会多要一次密码，
+    // 待办和进行中只要点一下确认——后端不再限制状态。
+    actions += '<button class="task-action danger" type="button" data-action="delete">删除</button>';
 
     return (
       '<article class="task-item' + (status === STATUS_DONE ? " is-done" : "") + '" data-id="' + id + '">' +
@@ -398,6 +401,11 @@
 
     if (id === "confirmModal") {
       state.pendingDelete = null;
+      // 每次关掉都清干净，下次打开别看到上次的密码和报错
+      el.deleteAlert.hidden = true;
+      el.deletePassword.value = "";
+      el.deletePasswordField.classList.remove("is-invalid");
+      el.deletePasswordError.textContent = "";
     }
     if (lastFocused && typeof lastFocused.focus === "function") {
       lastFocused.focus();
@@ -448,8 +456,28 @@
   function openDeleteModal(task) {
     if (!task) return;
     state.pendingDelete = task;
-    el.confirmMessage.textContent = "确定删除「" + (task.title || "未命名任务") + "」吗？删除后无法恢复。";
+
+    var isDone = Number(task.status) === STATUS_DONE;
+    var title = task.title || "未命名任务";
+
+    el.confirmMessage.textContent = isDone
+      ? "「" + title + "」已经完成，删掉就没有了。请输入登录密码确认。"
+      : "确定删除「" + title + "」吗？删除后无法恢复。";
+
+    // 密码框只在删已完成任务时露出来，其他状态只做二次确认
+    el.deletePasswordField.hidden = !isDone;
+    el.deletePassword.value = "";
+    el.deletePassword.setAttribute("aria-invalid", "false");
+    el.deletePasswordError.textContent = "";
+    el.deleteAlert.hidden = true;
+
     openModal("confirmModal");
+
+    if (isDone) {
+      window.setTimeout(function () {
+        el.deletePassword.focus();
+      }, 80);
+    }
   }
 
   el.taskForm.addEventListener("submit", async function (event) {
@@ -523,12 +551,24 @@
     var task = state.pendingDelete;
     if (!task) return;
 
+    var isDone = Number(task.status) === STATUS_DONE;
+    var password = isDone ? el.deletePassword.value : null;
+
+    // 密码为空先在本地挡掉，省一次请求
+    if (isDone && !password) {
+      el.deletePasswordField.classList.add("is-invalid");
+      el.deletePassword.setAttribute("aria-invalid", "true");
+      el.deletePasswordError.textContent = "请输入登录密码";
+      el.deletePassword.focus();
+      return;
+    }
+
     var originalLabel = el.confirmDeleteBtn.textContent;
     el.confirmDeleteBtn.disabled = true;
     el.confirmDeleteBtn.textContent = "删除中…";
 
     try {
-      await TaskApi.tasks.remove(task.id);
+      await TaskApi.tasks.remove(task.id, password);
       closeModal("confirmModal");
       TaskApi.toast("任务已删除", "success");
 
@@ -537,10 +577,33 @@
       }
       await refreshAll(false);
     } catch (err) {
-      if (err.status !== 401) TaskApi.toast(err.message || "删除失败", "error");
+      if (err.status === 401) return;
+      // 密码错了就留在弹窗里让人重试，别关掉重来一遍
+      el.deleteAlertText.textContent = err.message || "删除失败，请稍后重试";
+      el.deleteAlert.hidden = false;
+      if (isDone) {
+        el.deletePassword.select();
+        el.deletePassword.focus();
+      }
     } finally {
       el.confirmDeleteBtn.disabled = false;
       el.confirmDeleteBtn.textContent = originalLabel;
+    }
+  });
+
+  // 输入密码时清掉旧错误
+  el.deletePassword.addEventListener("input", function () {
+    el.deletePasswordField.classList.remove("is-invalid");
+    el.deletePassword.setAttribute("aria-invalid", "false");
+    el.deletePasswordError.textContent = "";
+    el.deleteAlert.hidden = true;
+  });
+
+  // 密码框里按回车直接提交，不用再挪鼠标
+  el.deletePassword.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      el.confirmDeleteBtn.click();
     }
   });
 

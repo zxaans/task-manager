@@ -205,8 +205,12 @@
         query: { status: status }
       });
     },
-    remove: function (id) {
-      return request("/tasks/" + id, { method: "DELETE" });
+    // 删除已完成任务要带密码；待办和进行中传不传都行，后端不校验
+    remove: function (id, password) {
+      return request("/tasks/" + id, {
+        method: "DELETE",
+        body: password ? { password: password } : undefined
+      });
     }
   };
 

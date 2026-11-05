@@ -19,7 +19,7 @@ import java.util.List;
  * 业务逻辑规则：
  *   1. 任务创建：状态默认待办(0)，优先级默认中(1)
  *   2. 状态流转：待办(0)→进行中(1)→已完成(2)，不可逆向跳跃
- *   3. 删除：仅允许删除待办状态任务
+ *   3. 删除：任何状态都能删；已完成的任务要再校验一次登录密码
  *   4. 分页：默认每页10条，最大100条
  */
 public interface TaskService {
@@ -57,11 +57,12 @@ public interface TaskService {
     /**
      * 删除当前用户的任务
      *
-     * @param userId 当前登录用户ID
-     * @param id     任务ID
-     * @throws BusinessException 任务不存在、仅允许删除待办状态任务
+     * @param userId   当前登录用户ID
+     * @param id       任务ID
+     * @param password 登录密码；只有删除已完成任务时才校验，其他状态可为 null
+     * @throws BusinessException 任务不存在、已完成任务未带密码或密码不正确
      */
-    void delete(Long userId, Long id);
+    void delete(Long userId, Long id, String password);
 
     /**
      * 分页查询当前用户的任务列表

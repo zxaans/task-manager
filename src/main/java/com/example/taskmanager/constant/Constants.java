@@ -45,6 +45,7 @@ public class Constants {
         public static final int TOKEN_EXPIRED = 30004;       // token 已过期
         public static final int USERNAME_TAKEN = 30005;      // 用户名已被占用
         public static final int TOKEN_REVOKED = 30006;       // token 已注销（命中黑名单）
+        public static final int PASSWORD_WRONG = 30007;      // 密码校验失败（删除已完成任务时）
     }
 
     /**

@@ -318,6 +318,30 @@
         </svg>
       </button>
     </div>
+
+    <div class="modal-body" id="confirmBody">
+      <div class="alert alert-error" id="deleteAlert" role="alert" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+        </svg>
+        <span id="deleteAlertText"></span>
+      </div>
+
+      <div class="field" id="deletePasswordField" hidden>
+        <label for="deletePassword">登录密码</label>
+        <div class="control has-icon">
+          <span class="control-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          </span>
+          <input class="input" id="deletePassword" type="password" autocomplete="current-password"
+                 maxlength="64" placeholder="已完成的任务要验证密码">
+        </div>
+        <span class="field-error" id="deletePasswordError"></span>
+      </div>
+    </div>
+
     <div class="modal-footer">
       <button class="btn btn-ghost" type="button" data-close="confirmModal">取消</button>
       <button class="btn btn-danger" id="confirmDeleteBtn" type="button">删除</button>

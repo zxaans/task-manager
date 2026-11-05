@@ -8,6 +8,7 @@ import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.exception.BusinessException;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
+import com.example.taskmanager.service.UserPasswordVerifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,9 @@ public class TaskServiceImpl implements TaskService {
 
     // 依赖注入：Mapper 接口，Spring 自动注入代理对象
     private final TaskMapper taskMapper;
+
+    // 删除已完成任务时要再验一次登录密码
+    private final UserPasswordVerifier userPasswordVerifier;
 
     /**
      * 创建任务
@@ -150,16 +154,18 @@ public class TaskServiceImpl implements TaskService {
 
     /**
      * 删除当前用户的任务
-     * 
+     *
      * 业务规则：
      *   1. 任务必须存在且属于当前用户
-     *   2. 仅允许删除待办状态任务（防止误删执行中/已完成任务）
-     * 
+     *   2. 任何状态都能删
+     *   3. 已完成的任务要再验一次登录密码：删掉的历史没有回收站，误点代价最高
+     *
      * @param userId 当前登录用户ID
      * @param id 任务ID
+     * @param password 登录密码，只有已完成任务会用到
      */
     @Override
-    public void delete(Long userId, Long id) {
+    public void delete(Long userId, Long id, String password) {
         // 1. 参数校验
         validateUserId(userId);
         if (id == null || id <= 0) {
@@ -169,11 +175,9 @@ public class TaskServiceImpl implements TaskService {
         // 2. 校验任务存在且属于当前用户
         Task exist = getById(userId, id);
 
-        // 3. 业务规则：仅允许删除待办状态
-        if (!exist.canStart()) {
-            log.warn("尝试删除非待办任务: id={}, userId={}, status={}", id, userId, exist.getStatus());
-            throw new BusinessException(Constants.ErrorCode.TASK_STATUS_INVALID, 
-                    "仅允许删除待办状态任务，当前状态: " + exist.getStatusDesc());
+        // 3. 已完成的任务要求二次输入密码，防止手滑删掉历史记录
+        if (exist.isDone()) {
+            userPasswordVerifier.verify(userId, password);
         }
 
         // 4. 执行删除
@@ -183,7 +187,7 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "删除任务失败");
         }
 
-        log.info("删除任务成功: id={}, userId={}", id, userId);
+        log.info("删除任务成功: id={}, userId={}, status={}", id, userId, exist.getStatus());
     }
 
     /**
