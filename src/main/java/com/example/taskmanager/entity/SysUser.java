@@ -47,6 +47,13 @@ public class SysUser {
     @TableField("status")
     private Integer status;
 
+    /**
+     * token 版本号
+     * 每次改密码、主动踢下线时 +1；JWT 里的 ver 和它对不上就说明这张 token 过期了
+     */
+    @TableField("token_version")
+    private Integer tokenVersion;
+
     @TableField("create_time")
     private LocalDateTime createTime;
 

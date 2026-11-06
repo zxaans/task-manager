@@ -1,6 +1,7 @@
 package com.example.taskmanager.service.impl;
 
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
@@ -8,8 +9,10 @@ import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.entity.SysUser;
 import com.example.taskmanager.exception.BusinessException;
 import com.example.taskmanager.mapper.SysUserMapper;
+import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.AuthService;
 import com.example.taskmanager.service.TokenBlacklistService;
+import com.example.taskmanager.service.UserPasswordVerifier;
 import com.example.taskmanager.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +43,8 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final TokenBlacklistService tokenBlacklistService;
+    private final UserPasswordVerifier userPasswordVerifier;
+    private final TaskMapper taskMapper;
 
     @Override
     public LoginResponse login(LoginRequest request) {
@@ -124,6 +129,86 @@ public class AuthServiceImpl implements AuthService {
         }
         tokenBlacklistService.revoke(jti, ttlSeconds);
         log.info("用户注销成功: jti={}", jti);
+    }
+
+    /**
+     * 修改密码
+     *
+     * 顺序很重要：先验旧密码，再判断新旧是否相同，最后才落库。
+     * 落库和 token_version+1 在同一条 SQL 里，不会出现"密码改了但旧 token 还能用"的中间态。
+     */
+    @Override
+    @Transactional
+    public LoginResponse changePassword(Long userId, ChangePasswordRequest request) {
+        // 1. 旧密码不对就没必要往下走
+        userPasswordVerifier.verify(userId, request.getOldPassword());
+
+        // 2. 新旧一样等于没改，还白白把其他设备踢下线
+        if (request.getOldPassword().equals(request.getNewPassword())) {
+            throw new BusinessException(Constants.ErrorCode.PASSWORD_SAME, "新密码不能与旧密码相同");
+        }
+
+        // 3. 更新密码 + 版本号 +1
+        int rows = sysUserMapper.updatePassword(userId, passwordEncoder.encode(request.getNewPassword()));
+        if (rows != 1) {
+            log.error("修改密码失败，影响行数异常: userId={}, rows={}", userId, rows);
+            throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "修改密码失败");
+        }
+
+        // 4. 用新版本号重新签发，当前设备继续用，其他设备的旧 token 立刻失效
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(Constants.ErrorCode.UNAUTHORIZED, "用户不存在或已被删除");
+        }
+
+        log.info("修改密码成功: userId={}, newTokenVersion={}", userId, user.getTokenVersion());
+        return buildLoginResponse(user);
+    }
+
+    /**
+     * 注销账号
+     *
+     * 不可逆：先删任务再删账号，两步在同一个事务里。
+     * 任务表的 user_id 没有外键约束，不在应用层删就会留下永远查不到的孤儿数据。
+     */
+    @Override
+    @Transactional
+    public void deleteAccount(Long userId, String password, String username, String jti, long ttlSeconds) {
+        // 1. 密码验证
+        userPasswordVerifier.verify(userId, password);
+
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(Constants.ErrorCode.UNAUTHORIZED, "用户不存在或已被删除");
+        }
+
+        // 2. 手打用户名必须完全一致，防的是"点错了但密码是对的"
+        String typed = username == null ? "" : username.trim();
+        if (!user.getUsername().equals(typed)) {
+            log.warn("注销账号确认失败，用户名不匹配: userId={}", userId);
+            throw new BusinessException(Constants.ErrorCode.ACCOUNT_CONFIRM_MISMATCH, "用户名不匹配，账号未注销");
+        }
+
+        // 3. 先清任务，再删账号
+        int deletedTasks = taskMapper.deleteByUserId(userId);
+        int rows = sysUserMapper.deleteById(userId);
+        if (rows != 1) {
+            log.error("注销账号失败，影响行数异常: userId={}, rows={}", userId, rows);
+            throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "注销账号失败");
+        }
+
+        // 4. 顺手拉黑当前 token。
+        // 其实账号都没了，过滤器查不到用户也会拒绝；这一步是第二道保险。
+        // Redis 挂了不该让注销失败，所以这里只记日志，不往外抛。
+        if (jti != null && !jti.isBlank()) {
+            try {
+                tokenBlacklistService.revoke(jti, ttlSeconds);
+            } catch (RuntimeException e) {
+                log.warn("注销账号后写入黑名单失败，账号已删除不影响生效: {}", e.getMessage());
+            }
+        }
+
+        log.info("账号已注销: userId={}, username={}, 删除任务数={}", userId, user.getUsername(), deletedTasks);
     }
 
     /**

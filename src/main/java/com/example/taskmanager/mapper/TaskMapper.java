@@ -57,6 +57,15 @@ public interface TaskMapper {
     int deleteById(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
+     * 删除某个用户名下的全部任务
+     * 注销账号时用：账号都删了，任务没有归属，留着等于脏数据
+     *
+     * @param userId 用户ID
+     * @return 删除行数
+     */
+    int deleteByUserId(@Param("userId") Long userId);
+
+    /**
      * 分页查询当前用户的任务列表
      *
      * @param page   MyBatis-Plus 分页对象

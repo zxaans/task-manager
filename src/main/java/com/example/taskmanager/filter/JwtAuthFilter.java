@@ -3,6 +3,8 @@ package com.example.taskmanager.filter;
 import com.example.taskmanager.common.Result;
 import com.example.taskmanager.config.JwtProperties;
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.entity.SysUser;
+import com.example.taskmanager.mapper.SysUserMapper;
 import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.util.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -48,6 +50,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private final JwtProperties jwtProperties;
     private final ObjectMapper objectMapper;
     private final TokenBlacklistService tokenBlacklistService;
+    private final SysUserMapper sysUserMapper;
 
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
 
@@ -92,8 +95,41 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 }
             }
 
+            // 每次请求查一次用户：账号被注销、token 版本被顶掉、账号被禁用，都靠这一步拦住。
+            // 代价是一次主键查询。练手项目里这点开销无所谓，真上量再把这列缓存进 Redis。
+            long userId = Long.parseLong(claims.getSubject());
+            SysUser user;
+            try {
+                user = sysUserMapper.selectById(userId);
+            } catch (DataAccessException e) {
+                log.error("用户状态查询失败，拒绝本次请求: {}", e.getMessage());
+                writeError(response, Constants.HttpStatus.SERVICE_UNAVAILABLE, Constants.ErrorCode.SYSTEM_ERROR,
+                        "认证服务暂不可用，请稍后重试");
+                return;
+            }
+
+            // 账号注销后，手里残留的 token 签名依然合法，这里必须按"不存在"拒绝
+            if (user == null) {
+                writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.UNAUTHORIZED,
+                        "账号不存在或已注销");
+                return;
+            }
+
+            // 改密码会把 token_version +1，老 token 的 ver 就对不上了
+            if (user.getTokenVersion() != null && user.getTokenVersion().longValue() != tokenVersionOf(claims)) {
+                writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.TOKEN_STALE,
+                        "登录状态已更新，请重新登录");
+                return;
+            }
+
+            if (!Integer.valueOf(Constants.UserStatus.ENABLED).equals(user.getStatus())) {
+                writeError(response, Constants.HttpStatus.UNAUTHORIZED, Constants.ErrorCode.UNAUTHORIZED,
+                        "账号已被禁用");
+                return;
+            }
+
             // 身份信息挂 request，后续代码直接取；不用 ThreadLocal，省掉忘记清理的坑
-            request.setAttribute("userId", Long.valueOf(claims.getSubject()));
+            request.setAttribute("userId", userId);
             request.setAttribute("username", claims.get("username", String.class));
             request.setAttribute("jti", jti);
             request.setAttribute("tokenRemainingSeconds", jwtUtil.getRemainingSeconds(claims));
@@ -122,6 +158,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private boolean isWhitelisted(String path) {
         return jwtProperties.getWhitelist().stream()
                 .anyMatch(pattern -> pathMatcher.match(pattern, path));
+    }
+
+    /**
+     * 取 token 里的版本号。
+     * 旧版本签发的 token 没有 ver，按 0 处理：老数据默认版本也是 0，
+     * 所以升级不会把已登录的人全踢出去，只有真改过密码的才失效。
+     */
+    private long tokenVersionOf(Claims claims) {
+        Object raw = claims.get("ver");
+        return raw instanceof Number ? ((Number) raw).longValue() : 0L;
     }
 
     private void writeError(HttpServletResponse response, int httpStatus, int code, String message) throws IOException {

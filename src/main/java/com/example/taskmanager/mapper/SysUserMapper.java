@@ -37,4 +37,25 @@ public interface SysUserMapper {
      * @return 用户实体，不存在返回 null
      */
     SysUser selectById(@Param("id") Long id);
+
+    /**
+     * 改密码：同时把 token_version + 1
+     *
+     * 两件事必须写在同一条 SQL 里：分开写万一中间挂了，
+     * 会出现"密码变了但旧 token 还能用"的窗口。
+     *
+     * @param id           用户ID
+     * @param passwordHash 新的 BCrypt 哈希（明文不进这一层）
+     * @return 影响行数
+     */
+    int updatePassword(@Param("id") Long id, @Param("passwordHash") String passwordHash);
+
+    /**
+     * 删除用户（注销账号）
+     * 调用方负责先删掉该用户名下的任务，这里只管账号本身
+     *
+     * @param id 用户ID
+     * @return 影响行数
+     */
+    int deleteById(@Param("id") Long id);
 }

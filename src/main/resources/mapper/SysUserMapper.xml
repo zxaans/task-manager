@@ -14,6 +14,7 @@
         <result column="password_hash" property="passwordHash" jdbcType="VARCHAR"/>
         <result column="nickname" property="nickname" jdbcType="VARCHAR"/>
         <result column="status" property="status" jdbcType="INTEGER"/>
+        <result column="token_version" property="tokenVersion" jdbcType="INTEGER"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
     </resultMap>
@@ -27,16 +28,29 @@
 
     <!-- 登录只按用户名精确查，命中 uk_username 唯一索引 -->
     <select id="selectByUsername" resultMap="SysUserResultMap" parameterType="java.lang.String">
-        SELECT id, username, password_hash, nickname, status, create_time, update_time
+        SELECT id, username, password_hash, nickname, status, token_version, create_time, update_time
         FROM sys_user
         WHERE username = #{username}
     </select>
 
-    <!-- /auth/me：按主键取资料，只查展示字段 -->
+    <!-- /auth/me 和鉴权过滤器：按主键取资料 -->
     <select id="selectById" resultMap="SysUserResultMap" parameterType="java.lang.Long">
-        SELECT id, username, password_hash, nickname, status, create_time, update_time
+        SELECT id, username, password_hash, nickname, status, token_version, create_time, update_time
         FROM sys_user
         WHERE id = #{id}
     </select>
+
+    <!-- 改密码 + token 版本 +1，一条 SQL 完成，不留"密码已变但旧 token 还没废"的窗口 -->
+    <update id="updatePassword">
+        UPDATE sys_user
+        SET password_hash = #{passwordHash},
+            token_version = token_version + 1
+        WHERE id = #{id}
+    </update>
+
+    <!-- 注销账号：任务由调用方先删，这里只删账号 -->
+    <delete id="deleteById" parameterType="java.lang.Long">
+        DELETE FROM sys_user WHERE id = #{id}
+    </delete>
 
 </mapper>

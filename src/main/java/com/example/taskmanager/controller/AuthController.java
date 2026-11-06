@@ -1,6 +1,8 @@
 package com.example.taskmanager.controller;
 
 import com.example.taskmanager.common.Result;
+import com.example.taskmanager.dto.ChangePasswordRequest;
+import com.example.taskmanager.dto.DeleteAccountRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
@@ -11,8 +13,10 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -57,6 +61,26 @@ public class AuthController {
             @RequestAttribute(value = "jti", required = false) String jti,
             @RequestAttribute(value = "tokenRemainingSeconds", required = false) Long ttlSeconds) {
         authService.logout(jti, ttlSeconds == null ? 0 : ttlSeconds);
+        return Result.success();
+    }
+
+    @PutMapping("/password")
+    @Operation(summary = "修改密码", description = "需要当前密码；改完其他设备上的 token 全部失效，当前设备返回新 token")
+    public Result<LoginResponse> changePassword(
+            @RequestAttribute("userId") Long userId,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        return Result.success(authService.changePassword(userId, request));
+    }
+
+    @DeleteMapping("/account")
+    @Operation(summary = "注销账号", description = "不可逆：需要密码和手动输入的用户名，会连同该账号的全部任务一起删除")
+    public Result<Void> deleteAccount(
+            @RequestAttribute("userId") Long userId,
+            @RequestAttribute(value = "jti", required = false) String jti,
+            @RequestAttribute(value = "tokenRemainingSeconds", required = false) Long ttlSeconds,
+            @Valid @RequestBody DeleteAccountRequest request) {
+        authService.deleteAccount(userId, request.getPassword(), request.getUsername(),
+                jti, ttlSeconds == null ? 0 : ttlSeconds);
         return Result.success();
     }
 }

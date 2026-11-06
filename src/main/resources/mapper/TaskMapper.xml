@@ -118,6 +118,14 @@
         DELETE FROM task WHERE id = #{id} AND user_id = #{userId}
     </delete>
 
+    <!--
+      注销账号时清空该用户的任务
+      task.user_id 没有外键约束，只能应用层先删，否则会留下查不到的孤儿数据
+    -->
+    <delete id="deleteByUserId">
+        DELETE FROM task WHERE user_id = #{userId}
+    </delete>
+
     <!-- 
       分页查询列表
       MyBatis-Plus 分页插件自动处理 LIMIT

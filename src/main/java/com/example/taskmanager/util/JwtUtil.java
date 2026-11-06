@@ -47,6 +47,9 @@ public class JwtUtil {
      *
      * jti 是这张 token 的唯一编号：注销时把它写进 Redis 黑名单，
      * 只作废这一张，不动同账号在其他设备上的 token。
+     *
+     * ver 是用户的 token 版本：改密码或被踢下线时库里 +1，
+     * 过滤器一比就知道这张 token 是不是"上一代"的。
      */
     public String generateToken(SysUser user) {
         Date now = new Date();
@@ -54,6 +57,7 @@ public class JwtUtil {
                 .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(user.getId()))
                 .claim("username", user.getUsername())
+                .claim("ver", user.getTokenVersion() == null ? 0 : user.getTokenVersion())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMillis))
                 .signWith(secretKey)
