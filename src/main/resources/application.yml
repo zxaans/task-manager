@@ -24,8 +24,10 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver   # MySQL 8.0+ 驱动类
     url: jdbc:mysql://localhost:3306/task_manager?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
-    username: root                                # 请修改为你的 MySQL 用户名
-    password: <REDACTED>                              # 请修改为你的 MySQL 密码
+    # 账号口令只从 .env / 环境变量注入，仓库里不放真实值
+    # 专用账号只授权 task_manager 库，root 不参与应用运行
+    username: ${DB_USERNAME:task_manager}
+    password: ${DB_PASSWORD:}
     type: com.alibaba.druid.pool.DruidDataSource  # 使用 Druid 连接池
 
     # Druid 连接池详细配置
