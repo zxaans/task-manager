@@ -4,12 +4,15 @@ import com.example.taskmanager.common.Result;
 import com.example.taskmanager.constant.Constants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -107,6 +110,41 @@ public class GlobalExceptionHandler {
     public Result<?> handleIllegalArgumentException(IllegalArgumentException e) {
         log.warn("非法参数: {}", e.getMessage());
         return Result.fail(Constants.ErrorCode.PARAM_ERROR, e.getMessage());
+    }
+
+    /**
+     * 处理请求体解析失败（坏 JSON、字段类型不对）
+     *
+     * 这类是客户端输入问题，不该掉进 500 兜底。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.OK)
+    public Result<?> handleHttpMessageNotReadableException(HttpMessageNotReadableException e) {
+        log.warn("请求体解析失败: {}", e.getMostSpecificCause().getMessage());
+        return Result.fail(Constants.ErrorCode.PARAM_ERROR, "请求体格式错误");
+    }
+
+    /**
+     * 处理路径/查询参数类型不匹配，比如 /tasks/abc
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ResponseStatus(HttpStatus.OK)
+    public Result<?> handleMethodArgumentTypeMismatchException(MethodArgumentTypeMismatchException e) {
+        log.warn("参数类型不正确: name={}, value={}", e.getName(), e.getValue());
+        return Result.fail(Constants.ErrorCode.PARAM_ERROR, "参数类型不正确: " + e.getName());
+    }
+
+    /**
+     * 处理静态资源 / 路由不存在
+     *
+     * Spring 6.1 把找不到资源包装成 NoResourceFoundException，
+     * 不单独接住就会被 RuntimeException 兜底成 500。
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Result<?> handleNoResourceFoundException(NoResourceFoundException e) {
+        log.debug("资源不存在: {}", e.getResourcePath());
+        return Result.fail(Constants.ErrorCode.NOT_FOUND, "资源不存在");
     }
 
     /**
