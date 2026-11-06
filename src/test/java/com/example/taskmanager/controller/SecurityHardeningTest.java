@@ -69,6 +69,24 @@ class SecurityHardeningTest {
     }
 
     @Test
+    void actuatorEndpointsOtherThanHealthRequireAuth() throws Exception {
+        // 白名单曾经是 /actuator/**，等于把 env、beans、heapdump 全放给了匿名访问。
+        // 现在只放 health，其余必须带 token；不带 token 时过滤器先于 Actuator 拦下。
+        mockMvc.perform(get("/actuator/env"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/actuator/beans"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void actuatorHealthStaysWhitelisted() throws Exception {
+        // 健康检查是运维探针，必须免登录；具体 200 还是 503 取决于下游组件，
+        // 这里只断言"没被鉴权拦住"，测试不依赖本机 Redis 是否在跑
+        mockMvc.perform(get("/actuator/health"))
+                .andExpect(status().is(org.hamcrest.Matchers.not(401)));
+    }
+
+    @Test
     void responsesCarrySecurityHeaders() throws Exception {
         mockMvc.perform(get("/"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))

@@ -89,10 +89,14 @@ logging:
     max-history: 30                               # 保留天数
 
 # SpringDoc OpenAPI 配置
+# 生产环境用 SPRINGDOC_ENABLED=false 一键关掉：接口文档等于给攻击者画地图，
+# 开发时开着方便，上线必须能关，关掉后 /doc.html 和 /v3/api-docs 都返回 404
 springdoc:
   api-docs:
+    enabled: ${SPRINGDOC_ENABLED:true}
     path: /api-docs
   swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:true}
     path: /doc.html
     tags-sorter: alpha
     operations-sorter: alpha
@@ -134,5 +138,6 @@ jwt:
     - /swagger-ui/**
     - /v3/api-docs/**
     - /api-docs/**
-    - /actuator/**
+    # Actuator 只放健康检查；env / beans / heapdump 等一律要登录
+    - /actuator/health
     - /error
