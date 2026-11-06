@@ -1,6 +1,8 @@
 package com.example.taskmanager.support;
 
+import com.example.taskmanager.service.LoginAttemptService;
 import com.example.taskmanager.service.TokenBlacklistService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -22,5 +24,13 @@ public class TestTokenBlacklistConfig {
     @Primary
     public TokenBlacklistService inMemoryTokenBlacklistService() {
         return new InMemoryTokenBlacklistService();
+    }
+
+    /** 登录限流的内存替身，测试不依赖本机 Redis */
+    @Bean
+    @Primary
+    public LoginAttemptService inMemoryLoginAttemptService(
+            @Value("${auth.login.max-attempts:5}") int maxAttempts) {
+        return new InMemoryLoginAttemptService(maxAttempts);
     }
 }

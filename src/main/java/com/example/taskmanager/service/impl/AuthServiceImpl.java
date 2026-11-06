@@ -11,6 +11,7 @@ import com.example.taskmanager.exception.BusinessException;
 import com.example.taskmanager.mapper.SysUserMapper;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.AuthService;
+import com.example.taskmanager.service.LoginAttemptService;
 import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.service.UserPasswordVerifier;
 import com.example.taskmanager.util.JwtUtil;
@@ -45,19 +46,29 @@ public class AuthServiceImpl implements AuthService {
     private final TokenBlacklistService tokenBlacklistService;
     private final UserPasswordVerifier userPasswordVerifier;
     private final TaskMapper taskMapper;
+    private final LoginAttemptService loginAttemptService;
 
     @Override
     public LoginResponse login(LoginRequest request) {
+        // 限流放在最前面：已经被锁的用户名连 BCrypt 都不用算，省 CPU 也省数据库
+        if (loginAttemptService.isBlocked(request.getUsername())) {
+            log.warn("登录失败，尝试次数过多: username={}", request.getUsername());
+            throw new BusinessException(Constants.ErrorCode.LOGIN_RATE_LIMITED,
+                    "登录失败次数过多，请稍后再试");
+        }
+
         SysUser user = sysUserMapper.selectByUsername(request.getUsername());
 
         // 统一提示"用户名或密码错误"：区分两者等于免费给攻击者做用户名枚举
         if (user == null) {
             passwordEncoder.matches(request.getPassword(), DUMMY_HASH);
+            loginAttemptService.recordFailure(request.getUsername());
             log.warn("登录失败，用户不存在: username={}", request.getUsername());
             throw new BusinessException(Constants.ErrorCode.LOGIN_FAILED, "用户名或密码错误");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            loginAttemptService.recordFailure(request.getUsername());
             log.warn("登录失败，密码错误: userId={}", user.getId());
             throw new BusinessException(Constants.ErrorCode.LOGIN_FAILED, "用户名或密码错误");
         }
@@ -66,6 +77,9 @@ public class AuthServiceImpl implements AuthService {
             log.warn("登录失败，账号已禁用: userId={}", user.getId());
             throw new BusinessException(Constants.ErrorCode.UNAUTHORIZED, "账号已被禁用");
         }
+
+        // 成功一次就把失败计数清掉，别让历史失败拖累正常用户
+        loginAttemptService.clear(request.getUsername());
 
         // 敏感字段不外泄：这里只打 ID 和用户名，密码哈希不进日志
         log.info("登录成功: userId={}, username={}", user.getId(), user.getUsername());

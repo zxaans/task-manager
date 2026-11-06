@@ -107,6 +107,12 @@ task:
     doing: 1                                      # 进行中状态码
     done: 2                                       # 已完成状态码
 
+# 登录失败限流（按用户名计数，计数存 Redis）
+auth:
+  login:
+    max-attempts: 5        # 连续失败几次后锁定
+    lock-minutes: 15       # 锁定时长；每次失败都会续期
+
 # JWT 配置
 # 密钥故意不给默认值：未配置时 JwtUtil 启动即失败，避免带着弱密钥上线
 jwt:

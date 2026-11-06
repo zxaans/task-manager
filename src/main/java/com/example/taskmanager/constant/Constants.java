@@ -49,6 +49,7 @@ public class Constants {
         public static final int PASSWORD_SAME = 30008;       // 新密码与旧密码相同
         public static final int TOKEN_STALE = 30009;         // token 版本过期（改密码或踢下线后）
         public static final int ACCOUNT_CONFIRM_MISMATCH = 30010; // 注销账号时用户名确认不匹配
+        public static final int LOGIN_RATE_LIMITED = 30011;       // 登录失败次数过多，暂时锁定
     }
 
     /**
