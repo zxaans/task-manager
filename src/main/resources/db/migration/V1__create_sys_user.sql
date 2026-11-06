@@ -15,8 +15,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
     UNIQUE KEY `uk_username` (`username`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统用户表';
 
--- 初始管理员：admin / admin123
--- 仅用于本地练手，上线必须改密码；重复执行时不会覆盖已改过的密码
-INSERT INTO `sys_user` (`username`, `password_hash`, `nickname`, `status`)
-VALUES ('admin', '$2b$10$g1XbQXVGJPUXa4ynPCyygOdTluCLreU9uI3CVEgaGkaQEZW2sH0xG', '管理员', 1)
-ON DUPLICATE KEY UPDATE `username` = VALUES(`username`);
+-- 不再内置默认账号。
+-- 旧版本在这里插入 admin / admin123，仓库公开就等于把登录口令一起送出去。
+-- 新环境直接调 POST /api/auth/register 注册第一个账号即可（项目没有角色区分，先注册的就是普通用户）。
+-- 测试环境的 admin 由 src/test/java/.../support/TestAdminConfig.java 在启动时补建，生产不加载。
