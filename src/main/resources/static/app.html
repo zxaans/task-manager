@@ -69,6 +69,20 @@
           </svg>
           刷新账号信息
         </button>
+        <div class="menu-divider" role="separator"></div>
+        <button class="menu-item" id="changePasswordBtn" type="button" role="menuitem" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.8-8.8"/><path d="m17 8 2.5 2.5"/><path d="m19.5 5.5 2 2"/>
+          </svg>
+          修改密码
+        </button>
+        <button class="menu-item menu-item-danger" id="deleteAccountBtn" type="button" role="menuitem" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5"/><path d="m22 8-5 5"/>
+          </svg>
+          注销账号
+        </button>
+        <div class="menu-divider" role="separator"></div>
         <button class="menu-item menu-item-danger" id="logoutBtn" type="button" role="menuitem" tabindex="-1">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
@@ -346,6 +360,149 @@
       <button class="btn btn-ghost" type="button" data-close="confirmModal">取消</button>
       <button class="btn btn-danger" id="confirmDeleteBtn" type="button">删除</button>
     </div>
+  </div>
+</div>
+
+<!-- ============ 修改密码弹窗 ============ -->
+<div class="modal-backdrop" id="passwordModal" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="passwordModalTitle">修改密码</h2>
+        <p class="modal-subtitle">改完之后其他设备上的登录会失效，当前设备自动续期。</p>
+      </div>
+      <button class="modal-close" type="button" data-close="passwordModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="passwordForm" novalidate>
+      <div class="modal-body">
+        <div class="alert alert-error" id="passwordAlert" role="alert" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+          </svg>
+          <span id="passwordAlertText"></span>
+        </div>
+
+        <div class="field" id="oldPasswordField">
+          <label for="oldPassword">当前密码</label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </span>
+            <input class="input" id="oldPassword" type="password" autocomplete="current-password"
+                   maxlength="64" placeholder="先验证一下是你本人">
+          </div>
+          <span class="field-error" id="oldPasswordError"></span>
+        </div>
+
+        <div class="field" id="newPasswordField">
+          <label for="newPassword">新密码</label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </span>
+            <input class="input" id="newPassword" type="password" autocomplete="new-password"
+                   maxlength="64" placeholder="6-64 位，别和旧密码一样">
+          </div>
+          <span class="field-error" id="newPasswordError"></span>
+        </div>
+
+        <div class="field" id="confirmPasswordField">
+          <label for="confirmPassword">确认新密码</label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/><path d="m9.5 16.5 2 2 3.5-3.5"/>
+              </svg>
+            </span>
+            <input class="input" id="confirmPassword" type="password" autocomplete="new-password"
+                   maxlength="64" placeholder="再输一遍">
+          </div>
+          <span class="field-error" id="confirmPasswordError"></span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="passwordModal">取消</button>
+        <button class="btn btn-primary" id="passwordSubmit" type="submit">保存新密码</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ============ 注销账号弹窗 ============ -->
+<div class="modal-backdrop" id="accountModal" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="accountModalTitle">注销账号</h2>
+        <p class="modal-subtitle">这一步不可逆，没有后悔药。</p>
+      </div>
+      <button class="modal-close" type="button" data-close="accountModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="accountForm" novalidate>
+      <div class="modal-body">
+        <div class="alert alert-error" role="alert">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+          </svg>
+          <span>账号和名下所有任务都会被永久删除，删除后无法找回。</span>
+        </div>
+
+        <div class="alert alert-error" id="accountAlert" role="alert" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>
+          </svg>
+          <span id="accountAlertText"></span>
+        </div>
+
+        <div class="field" id="accountPasswordField">
+          <label for="accountPassword">登录密码</label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </span>
+            <input class="input" id="accountPassword" type="password" autocomplete="current-password"
+                   maxlength="64" placeholder="验证是你本人">
+          </div>
+          <span class="field-error" id="accountPasswordError"></span>
+        </div>
+
+        <div class="field" id="accountUsernameField">
+          <label for="accountUsername">输入用户名确认</label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+            </span>
+            <input class="input" id="accountUsername" type="text" autocomplete="off"
+                   maxlength="50" placeholder="手动输入当前用户名">
+          </div>
+          <span class="field-error" id="accountUsernameError"></span>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="accountModal">取消</button>
+        <button class="btn btn-danger" id="accountSubmit" type="submit">永久注销</button>
+      </div>
+    </form>
   </div>
 </div>
 

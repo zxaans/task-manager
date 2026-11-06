@@ -183,6 +183,14 @@
     },
     logout: function () {
       return request("/auth/logout", { method: "POST" });
+    },
+    // 改密码成功会返回新 token（旧 token 的版本号已经被顶掉），调用方记得 saveSession
+    changePassword: function (body) {
+      return request("/auth/password", { method: "PUT", body: body });
+    },
+    // 注销账号不可逆：密码 + 手打用户名，后端会连同该账号的任务一起删
+    deleteAccount: function (body) {
+      return request("/auth/account", { method: "DELETE", body: body });
     }
   };
 

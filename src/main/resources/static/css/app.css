@@ -247,6 +247,13 @@
   color: var(--danger);
 }
 
+/* 菜单分组线：个人信息 / 账号操作 / 退出登录 */
+.menu-divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+
 /* ---------- 主体布局 ---------- */
 
 .app-body {

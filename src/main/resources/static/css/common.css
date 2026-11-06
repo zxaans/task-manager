@@ -422,6 +422,12 @@ select.input {
   color: #14598f;
 }
 
+.alert-warning {
+  background: var(--warning-bg);
+  border-color: #f2ddb8;
+  color: #9a5b06;
+}
+
 .alert[hidden] {
   display: none;
 }

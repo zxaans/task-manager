@@ -86,7 +86,27 @@
     deletePassword: $("deletePassword"),
     deletePasswordError: $("deletePasswordError"),
     deleteAlert: $("deleteAlert"),
-    deleteAlertText: $("deleteAlertText")
+    deleteAlertText: $("deleteAlertText"),
+
+    changePasswordBtn: $("changePasswordBtn"),
+    deleteAccountBtn: $("deleteAccountBtn"),
+
+    passwordModal: $("passwordModal"),
+    passwordForm: $("passwordForm"),
+    passwordSubmit: $("passwordSubmit"),
+    oldPassword: $("oldPassword"),
+    newPassword: $("newPassword"),
+    confirmPassword: $("confirmPassword"),
+    passwordAlert: $("passwordAlert"),
+    passwordAlertText: $("passwordAlertText"),
+
+    accountModal: $("accountModal"),
+    accountForm: $("accountForm"),
+    accountSubmit: $("accountSubmit"),
+    accountPassword: $("accountPassword"),
+    accountUsername: $("accountUsername"),
+    accountAlert: $("accountAlert"),
+    accountAlertText: $("accountAlertText")
   };
 
   if (!TaskApi.isLoggedIn()) {
@@ -407,6 +427,8 @@
       el.deletePasswordField.classList.remove("is-invalid");
       el.deletePasswordError.textContent = "";
     }
+    if (id === "passwordModal") resetPasswordModal();
+    if (id === "accountModal") resetAccountModal();
     if (lastFocused && typeof lastFocused.focus === "function") {
       lastFocused.focus();
     }
@@ -607,6 +629,169 @@
     }
   });
 
+  /* ---------- 修改密码 ---------- */
+
+  function resetPasswordModal() {
+    el.passwordForm.reset();
+    el.passwordAlert.hidden = true;
+    el.passwordAlertText.textContent = "";
+    el.passwordSubmit.disabled = false;
+    el.passwordSubmit.textContent = "保存新密码";
+    setTaskError("oldPasswordField", "oldPasswordError", "");
+    setTaskError("newPasswordField", "newPasswordError", "");
+    setTaskError("confirmPasswordField", "confirmPasswordError", "");
+  }
+
+  function openPasswordModal() {
+    resetPasswordModal();
+    openModal("passwordModal");
+  }
+
+  el.passwordForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    el.passwordAlert.hidden = true;
+
+    var oldPwd = el.oldPassword.value;
+    var newPwd = el.newPassword.value;
+    var confirmPwd = el.confirmPassword.value;
+    var valid = true;
+
+    if (!oldPwd) {
+      setTaskError("oldPasswordField", "oldPasswordError", "请输入当前密码");
+      valid = false;
+    } else {
+      setTaskError("oldPasswordField", "oldPasswordError", "");
+    }
+
+    if (!newPwd) {
+      setTaskError("newPasswordField", "newPasswordError", "请输入新密码");
+      valid = false;
+    } else if (newPwd.length < 6) {
+      setTaskError("newPasswordField", "newPasswordError", "新密码至少 6 位");
+      valid = false;
+    } else if (newPwd.length > 64) {
+      setTaskError("newPasswordField", "newPasswordError", "新密码不能超过 64 位");
+      valid = false;
+    } else if (oldPwd && newPwd === oldPwd) {
+      setTaskError("newPasswordField", "newPasswordError", "新密码不能和当前密码相同");
+      valid = false;
+    } else {
+      setTaskError("newPasswordField", "newPasswordError", "");
+    }
+
+    if (!confirmPwd) {
+      setTaskError("confirmPasswordField", "confirmPasswordError", "请再输入一遍新密码");
+      valid = false;
+    } else if (confirmPwd !== newPwd) {
+      setTaskError("confirmPasswordField", "confirmPasswordError", "两次输入的密码不一致");
+      valid = false;
+    } else {
+      setTaskError("confirmPasswordField", "confirmPasswordError", "");
+    }
+
+    if (!valid) return;
+
+    el.passwordSubmit.disabled = true;
+    el.passwordSubmit.textContent = "保存中…";
+
+    try {
+      // 后端会顺手把 token_version +1，并返回一张新 token：
+      // 当前设备换上新票继续用，其他设备手里的旧票全部失效
+      var data = await TaskApi.auth.changePassword({
+        oldPassword: oldPwd,
+        newPassword: newPwd
+      });
+      TaskApi.saveSession(data);
+      state.me = TaskApi.getUser();
+      renderUser(state.me);
+      closeModal("passwordModal");
+      TaskApi.toast("密码已更新，其他设备的登录已失效", "success");
+    } catch (err) {
+      if (err.status !== 401) {
+        el.passwordAlertText.textContent = err.message || "修改密码失败，请稍后重试";
+        el.passwordAlert.hidden = false;
+      }
+    } finally {
+      el.passwordSubmit.disabled = false;
+      el.passwordSubmit.textContent = "保存新密码";
+    }
+  });
+
+  [el.oldPassword, el.newPassword, el.confirmPassword].forEach(function (input) {
+    input.addEventListener("input", function () {
+      el.passwordAlert.hidden = true;
+      setTaskError(input.id + "Field", input.id + "Error", "");
+    });
+  });
+
+  /* ---------- 注销账号 ---------- */
+
+  function resetAccountModal() {
+    el.accountForm.reset();
+    el.accountAlert.hidden = true;
+    el.accountAlertText.textContent = "";
+    el.accountSubmit.disabled = false;
+    el.accountSubmit.textContent = "永久注销";
+    setTaskError("accountPasswordField", "accountPasswordError", "");
+    setTaskError("accountUsernameField", "accountUsernameError", "");
+  }
+
+  function openAccountModal() {
+    resetAccountModal();
+    openModal("accountModal");
+  }
+
+  el.accountForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    el.accountAlert.hidden = true;
+
+    var password = el.accountPassword.value;
+    var username = el.accountUsername.value.trim();
+    var valid = true;
+
+    if (!password) {
+      setTaskError("accountPasswordField", "accountPasswordError", "请输入登录密码");
+      valid = false;
+    } else {
+      setTaskError("accountPasswordField", "accountPasswordError", "");
+    }
+
+    if (!username) {
+      setTaskError("accountUsernameField", "accountUsernameError", "请输入用户名以确认");
+      valid = false;
+    } else {
+      setTaskError("accountUsernameField", "accountUsernameError", "");
+    }
+
+    if (!valid) return;
+
+    el.accountSubmit.disabled = true;
+    el.accountSubmit.textContent = "注销中…";
+
+    try {
+      // 用户名对不对交给后端比：前端拦住了的话，这条防误删逻辑就等于没测过
+      await TaskApi.auth.deleteAccount({ password: password, username: username });
+      closeModal("accountModal");
+      TaskApi.clearSession();
+      TaskApi.goLogin("账号已注销");
+    } catch (err) {
+      if (err.status !== 401) {
+        el.accountAlertText.textContent = err.message || "注销失败，请稍后重试";
+        el.accountAlert.hidden = false;
+      }
+    } finally {
+      el.accountSubmit.disabled = false;
+      el.accountSubmit.textContent = "永久注销";
+    }
+  });
+
+  [el.accountPassword, el.accountUsername].forEach(function (input) {
+    input.addEventListener("input", function () {
+      el.accountAlert.hidden = true;
+      setTaskError(input.id + "Field", input.id + "Error", "");
+    });
+  });
+
   /* ================= 事件绑定 ================= */
 
   el.taskList.addEventListener("click", function (event) {
@@ -724,6 +909,16 @@
     }
   });
 
+  el.changePasswordBtn.addEventListener("click", function () {
+    setMenu(false);
+    openPasswordModal();
+  });
+
+  el.deleteAccountBtn.addEventListener("click", function () {
+    setMenu(false);
+    openAccountModal();
+  });
+
   el.logoutBtn.addEventListener("click", async function () {
     setMenu(false);
     el.logoutBtn.disabled = true;
@@ -745,6 +940,10 @@
       closeModal("taskModal");
     } else if (el.confirmModal.classList.contains("is-open")) {
       closeModal("confirmModal");
+    } else if (el.passwordModal.classList.contains("is-open")) {
+      closeModal("passwordModal");
+    } else if (el.accountModal.classList.contains("is-open")) {
+      closeModal("accountModal");
     } else if (el.userMenu.classList.contains("is-open")) {
       setMenu(false);
       el.userTrigger.focus();
