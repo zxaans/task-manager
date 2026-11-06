@@ -2,7 +2,9 @@ package com.example.taskmanager.controller;
 
 import com.example.taskmanager.common.PageResult;
 import com.example.taskmanager.common.Result;
+import com.example.taskmanager.dto.CreateTaskRequest;
 import com.example.taskmanager.dto.DeleteTaskRequest;
+import com.example.taskmanager.dto.UpdateTaskRequest;
 import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
@@ -60,8 +62,13 @@ public class TaskController {
     @Operation(summary = "创建任务", description = "创建新任务，状态默认待办，优先级默认中；任务自动归属当前登录用户")
     public Result<Task> create(
             @RequestAttribute("userId") Long userId,
-            @Valid @RequestBody Task task) {
-        log.info("创建任务请求: userId={}, title={}", userId, task.getTitle());
+            @Valid @RequestBody CreateTaskRequest request) {
+        log.info("创建任务请求: userId={}, title={}", userId, request.getTitle());
+        Task task = Task.builder()
+                .title(request.getTitle())
+                .description(request.getDescription())
+                .priority(request.getPriority())
+                .build();
         Task created = taskService.create(userId, task);
         return Result.success(created);
     }
@@ -98,10 +105,15 @@ public class TaskController {
             @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
             @PathVariable @NotNull @Min(1) Long id,
-            @Valid @RequestBody Task task) {
+            @Valid @RequestBody UpdateTaskRequest request) {
         log.info("更新任务请求: userId={}, id={}", userId, id);
-        // 确保路径参数 ID 与请求体一致
-        task.setId(id);
+        Task task = Task.builder()
+                .id(id)
+                .title(request.getTitle())
+                .description(request.getDescription())
+                .status(request.getStatus())
+                .priority(request.getPriority())
+                .build();
         Task updated = taskService.update(userId, task);
         return Result.success(updated);
     }

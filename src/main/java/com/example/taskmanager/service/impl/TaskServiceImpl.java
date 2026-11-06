@@ -62,9 +62,9 @@ public class TaskServiceImpl implements TaskService {
         task.setUserId(userId);
 
         // 3. 设置默认值
-        if (task.getStatus() == null) {
-            task.setStatus(Constants.TaskStatus.TODO);  // 默认待办
-        }
+        // 新任务一律从待办开始，客户端传 status 也不认：
+        // 否则可以直接建一条已完成任务，绕过 待办 -> 进行中 -> 已完成 的流转规则
+        task.setStatus(Constants.TaskStatus.TODO);
         if (task.getPriority() == null) {
             task.setPriority(1);  // 默认中优先级
         }
@@ -129,6 +129,7 @@ public class TaskServiceImpl implements TaskService {
         if (task == null || task.getId() == null) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
+        validateTaskForUpdate(task);
 
         // 2. 校验任务存在且属于当前用户
         Task exist = getById(userId, task.getId());
@@ -316,6 +317,33 @@ public class TaskServiceImpl implements TaskService {
         }
         if (task.getStatus() != null && !Constants.TaskStatus.isValid(task.getStatus())) {
             throw new BusinessException(Constants.ErrorCode.TASK_STATUS_INVALID, "非法的初始状态: " + task.getStatus());
+        }
+        if (task.getPriority() != null && (task.getPriority() < 0 || task.getPriority() > 2)) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "优先级必须在 0-2 之间");
+        }
+    }
+
+    /**
+     * 更新任务参数校验
+     *
+     * 字段为 null 表示本次不改（Mapper 动态 SQL 会跳过），传了就必须合法。
+     * Controller 的 DTO 注解已经挡住了大部分，这里再兜一层：
+     * Service 被直接调用、或者以后换掉 Controller，都不能把脏数据写进库。
+     */
+    private void validateTaskForUpdate(Task task) {
+        if (task.getTitle() != null) {
+            if (task.getTitle().trim().isEmpty()) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务标题不能为空");
+            }
+            if (task.getTitle().length() > 100) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务标题长度不能超过100字符");
+            }
+        }
+        if (task.getDescription() != null && task.getDescription().length() > 500) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务描述长度不能超过500字符");
+        }
+        if (task.getStatus() != null && !Constants.TaskStatus.isValid(task.getStatus())) {
+            throw new BusinessException(Constants.ErrorCode.TASK_STATUS_INVALID, "非法的目标状态: " + task.getStatus());
         }
         if (task.getPriority() != null && (task.getPriority() < 0 || task.getPriority() > 2)) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "优先级必须在 0-2 之间");
