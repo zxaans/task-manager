@@ -18,6 +18,7 @@ public class Constants {
         public static final int FORBIDDEN = 403;             // 禁止访问
         public static final int NOT_FOUND = 404;             // 资源不存在
         public static final int CONFLICT = 409;              // 资源冲突
+        public static final int PAYLOAD_TOO_LARGE = 413;     // 请求体过大
         public static final int INTERNAL_ERROR = 500;        // 服务器内部错误
         public static final int SERVICE_UNAVAILABLE = 503;   // 依赖服务不可用（Redis 等）
     }
@@ -100,6 +101,7 @@ public class Constants {
         public static final int DEFAULT_PAGE_NUM = 1;      // 默认页码
         public static final int DEFAULT_PAGE_SIZE = 10;    // 默认每页条数
         public static final int MAX_PAGE_SIZE = 100;       // 最大每页条数
+        public static final int MAX_PAGE_NUM = 10000;      // 最大页码：挡住 pageNum=10000000 的深分页
     }
 
     /**

@@ -2,6 +2,7 @@ package com.example.taskmanager.controller;
 
 import com.example.taskmanager.common.PageResult;
 import com.example.taskmanager.common.Result;
+import com.example.taskmanager.constant.Constants;
 import com.example.taskmanager.dto.CreateTaskRequest;
 import com.example.taskmanager.dto.DeleteTaskRequest;
 import com.example.taskmanager.dto.UpdateTaskRequest;
@@ -156,7 +157,7 @@ public class TaskController {
     public Result<PageResult<Task>> list(
             @RequestAttribute("userId") Long userId,
             @Parameter(description = "页码", example = "1")
-            @RequestParam(defaultValue = "1") @Min(1) int pageNum,
+            @RequestParam(defaultValue = "1") @Min(1) @Max(Constants.Page.MAX_PAGE_NUM) int pageNum,
             @Parameter(description = "每页条数", example = "10")
             @RequestParam(defaultValue = "10") @Min(1) @Max(100) int pageSize,
             @Parameter(description = "状态筛选", example = "0")

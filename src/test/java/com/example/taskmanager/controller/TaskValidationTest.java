@@ -14,6 +14,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -124,8 +125,30 @@ class TaskValidationTest {
                 .andExpect(jsonPath("$.data.priority").value(2));
     }
 
-    private long createTask() throws Exception {
-        String response = mockMvc.perform(post("/tasks")
+    /**
+     * 深分页保护
+     *
+     * 页码不设上限时，pageNum=10000000 会让 MySQL 先扫再丢，一条请求就能把库拖住。
+     * 这个项目的数据量根本用不到一万页，超过直接按参数错误拒绝。
+     */
+    @Test
+    void listRejectsAbsurdPageNumber() throws Exception {
+        mockMvc.perform(get("/tasks")
+                        .header("Authorization", "Bearer " + token)
+                        .param("pageNum", "100000"))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
+    void listStillAcceptsNormalPageNumber() throws Exception {
+        mockMvc.perform(get("/tasks")
+                        .header("Authorization", "Bearer " + token)
+                        .param("pageNum", "1")
+                        .param("pageSize", "10"))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+    }
+
+    private long createTask() throws Exception {        String response = mockMvc.perform(post("/tasks")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"校验基线任务\"}"))

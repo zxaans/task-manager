@@ -87,6 +87,18 @@ class SecurityHardeningTest {
     }
 
     @Test
+    void oversizedBodyShouldBeRejected() throws Exception {
+        // 任务描述上限才 500 字，正常请求不可能到 1MB；
+        // 超大请求体不该先被 Jackson 完整读进内存再校验，要在入口就挡掉
+        String big = "{\"username\":\"" + "a".repeat(1024 * 1024) + "\",\"password\":\"x\"}";
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(big))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
     void responsesCarrySecurityHeaders() throws Exception {
         mockMvc.perform(get("/"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
