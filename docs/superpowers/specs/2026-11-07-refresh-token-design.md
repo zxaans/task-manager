@@ -65,6 +65,8 @@ MySQL 5.7 默认 REPEATABLE READ（本机实测），普通 `SELECT` 是快照�
 
 **缓存写入时机的硬规定**：必须在事务提交之前完成，也就是在 `FOR UPDATE` 行锁释放之前。如果放到提交之后，第二个并发请求拿到锁、看到宽限、去读缓存时可能正好 miss，合法标签页被登出。Redis 往返进了持锁临界区，换正确性，值得。Redis 写失败选可用性：照常提交，宽限路径退化为 30012；若数据库提交随后失败，在 catch 里删掉缓存 key，避免留下指向不存在行的票。
 
+**异常与事务的硬规定**：重放、禁用、家族到期三条路径都是"先 `revokeFamily` 再抛异常"。`RefreshTokenException` 是 `RuntimeException`，默认会回滚整个事务，刚作的废等于白作，攻击者还能继续用那张票。`RefreshTokenServiceImpl.rotate` 和 `AuthServiceImpl.refresh` 两处事务边界都必须标 `@Transactional(noRollbackFor = RefreshTokenException.class)`；实现时必须有一条测试盯着这个语义（重放后同链再刷新要回 30014）。
+
 宽限缓存是 5 秒的交接缓冲，不是会话存储。登出、改密、家族作废时顺手删 key（尽力而为，失败也会自然过期）。
 
 ### 签发（登录 / 注册 / 改密码换新）
