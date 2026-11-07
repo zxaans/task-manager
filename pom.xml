@@ -15,7 +15,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.2.5</version>
+        <version>3.5.16</version>
         <relativePath/>
     </parent>
 
@@ -23,11 +23,10 @@
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <mybatis-plus.version>3.5.5</mybatis-plus.version>
+        <mybatis-plus.version>3.5.18</mybatis-plus.version>
         <mysql.version>8.0.33</mysql.version>
-        <druid.version>1.2.23</druid.version>
-        <lombok.version>1.18.32</lombok.version>
-        <springdoc.version>2.3.0</springdoc.version>
+        <druid.version>1.2.28</druid.version>
+        <springdoc.version>2.10.0</springdoc.version>
         <jjwt.version>0.12.6</jjwt.version>
     </properties>
 
@@ -58,6 +57,13 @@
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
+        </dependency>
+
+        <!-- 3.5.9 起 JSqlParser 从核心包拆出来，PaginationInnerInterceptor 靠它拼 LIMIT -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
             <version>${mybatis-plus.version}</version>
         </dependency>
 
