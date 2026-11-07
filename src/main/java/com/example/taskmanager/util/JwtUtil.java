@@ -16,6 +16,9 @@ import java.util.UUID;
  * JWT 签发与解析工具
  *
  * 算法固定 HS256，密钥从 JWT_SECRET（.env 或环境变量）注入。
+ * 签名时必须显式指定 HS256：jjwt 的 signWith(Key) 会按密钥长度自动升级算法，
+ * 50 字节的密钥会被悄悄选成 HS384，和文档、.env.example 写的 HS256 对不上。
+ * 解析侧 verifyWith(Key) 会读 token 头里的 alg，所以改完后旧 token 仍然有效。
  * 密钥不足 32 字节时直接启动失败：HS256 的安全下限就是 256 位，
  * 与其带着弱密钥悄悄跑，不如让问题在启动时就暴露。
  */
@@ -60,7 +63,7 @@ public class JwtUtil {
                 .claim("ver", user.getTokenVersion() == null ? 0 : user.getTokenVersion())
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMillis))
-                .signWith(secretKey)
+                .signWith(secretKey, Jwts.SIG.HS256)
                 .compact();
     }
 
