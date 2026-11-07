@@ -1,6 +1,7 @@
 package com.example.taskmanager.support;
 
 import com.example.taskmanager.service.LoginAttemptService;
+import com.example.taskmanager.service.RefreshGraceCache;
 import com.example.taskmanager.service.TokenBlacklistService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -32,5 +33,13 @@ public class TestTokenBlacklistConfig {
     public LoginAttemptService inMemoryLoginAttemptService(
             @Value("${auth.login.max-attempts:5}") int maxAttempts) {
         return new InMemoryLoginAttemptService(maxAttempts);
+    }
+
+    /** refresh 宽限缓存的内存替身，TTL 跟生产配置走 */
+    @Bean
+    @Primary
+    public RefreshGraceCache inMemoryRefreshGraceCache(
+            @Value("${jwt.refresh.grace-seconds:5}") long graceSeconds) {
+        return new InMemoryRefreshGraceCache(graceSeconds);
     }
 }
