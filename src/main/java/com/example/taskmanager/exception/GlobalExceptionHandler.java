@@ -108,8 +108,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     @ResponseStatus(HttpStatus.OK)
     public Result<?> handleIllegalArgumentException(IllegalArgumentException e) {
+        // 具体原因只进日志：框架抛出的消息可能带内部类名、解析细节，
+        // 直接回给客户端等于免费做了一次错误堆栈指纹
         log.warn("非法参数: {}", e.getMessage());
-        return Result.fail(Constants.ErrorCode.PARAM_ERROR, e.getMessage());
+        return Result.fail(Constants.ErrorCode.PARAM_ERROR, "参数不合法");
     }
 
     /**
