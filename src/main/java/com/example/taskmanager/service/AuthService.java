@@ -1,13 +1,16 @@
 package com.example.taskmanager.service;
 
+import com.example.taskmanager.dto.AuthSession;
 import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
-import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 
 /**
  * 认证服务接口
+ *
+ * 返回 AuthSession 而不是裸 LoginResponse：refresh 原串只给控制器写 Cookie 用，
+ * 绝不能跟着 JSON 响应体出门。
  */
 public interface AuthService {
 
@@ -15,19 +18,28 @@ public interface AuthService {
      * 用户名密码登录
      *
      * @param request 登录请求（已通过 @Valid 校验）
-     * @return token 与展示信息
+     * @return access token 与展示信息，外加一枚新的 refresh 原串
      * @throws com.example.taskmanager.exception.BusinessException 用户名或密码错误、账号禁用
      */
-    LoginResponse login(LoginRequest request);
+    AuthSession login(LoginRequest request);
 
     /**
      * 注册并直接登录
      *
      * @param request 注册请求（已通过 @Valid 校验）
-     * @return token 与展示信息
+     * @return access token 与展示信息，外加一枚新的 refresh 原串
      * @throws com.example.taskmanager.exception.BusinessException 用户名已被占用
      */
-    LoginResponse register(RegisterRequest request);
+    AuthSession register(RegisterRequest request);
+
+    /**
+     * 用 refresh 原串换新的 access token
+     *
+     * @param rawRefreshToken Cookie 里的 refresh 原串，可为 null
+     * @return 新 access token 和（轮换后的）refresh 原串
+     * @throws com.example.taskmanager.exception.RefreshTokenException 票无效、过期、链作废或重放
+     */
+    AuthSession refresh(String rawRefreshToken);
 
     /**
      * 查询当前登录用户信息
@@ -38,30 +50,32 @@ public interface AuthService {
     UserProfileResponse getProfile(Long userId);
 
     /**
-     * 注销 token
+     * 注销
      *
-     * @param jti        token 唯一编号
-     * @param ttlSeconds token 剩余寿命
+     * @param jti              access token 唯一编号，已过期或非法时为 null
+     * @param ttlSeconds       黑名单保留时间，jti 为 null 时忽略
+     * @param rawRefreshToken  Cookie 里的 refresh 原串，整条会话链会被作废
      */
-    void logout(String jti, long ttlSeconds);
+    void logout(String jti, long ttlSeconds, String rawRefreshToken);
 
     /**
      * 修改密码
      *
      * 要先验旧密码：光有 token 不够，token 可能是被顺走的。
-     * 改完 token_version +1，除当前这一次以外，其他设备上的 token 全部失效。
+     * 改完 token_version +1，其他设备的 token 和 refresh 链全部失效；
+     * 当前设备换一条新链，无缝续期。
      *
      * @param userId  当前登录用户ID
      * @param request 旧密码与新密码
-     * @return 用新版本号重新签发的 token，当前设备无缝续期
+     * @return 用新版本号重新签发的 token + 新 refresh 原串
      * @throws com.example.taskmanager.exception.BusinessException 旧密码错误、新旧密码相同
      */
-    LoginResponse changePassword(Long userId, ChangePasswordRequest request);
+    AuthSession changePassword(Long userId, ChangePasswordRequest request);
 
     /**
      * 注销账号（不可逆）
      *
-     * 一个事务里删掉该用户名下的全部任务再删账号；
+     * 一个事务里删掉该用户名下的全部任务、refresh 记录，再删账号；
      * 账号没了，残留 token 在过滤器里会因为查不到用户而被拒绝。
      *
      * @param userId    当前登录用户ID

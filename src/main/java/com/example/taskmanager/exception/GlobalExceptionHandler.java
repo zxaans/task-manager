@@ -150,6 +150,18 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * refresh 失败必须是 401
+     *
+     * 前端拦截器只认 401 才会清会话跳登录；普通业务失败仍是 200 + code。
+     * 这里必须排在 RuntimeException 兜底之前能命中（Spring 选中更具体的处理器，位置本身不敏感）。
+     */
+    @ExceptionHandler(RefreshTokenException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public Result<?> handleRefreshTokenException(RefreshTokenException e) {
+        return Result.fail(e.getErrorCode(), e.getMessage());
+    }
+
+    /**
      * 处理空指针异常
      * 
      * @param e 空指针异常

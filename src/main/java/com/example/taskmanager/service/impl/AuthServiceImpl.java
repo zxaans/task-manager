@@ -1,6 +1,7 @@
 package com.example.taskmanager.service.impl;
 
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.dto.AuthSession;
 import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
@@ -8,10 +9,12 @@ import com.example.taskmanager.dto.RegisterRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.entity.SysUser;
 import com.example.taskmanager.exception.BusinessException;
+import com.example.taskmanager.exception.RefreshTokenException;
 import com.example.taskmanager.mapper.SysUserMapper;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.AuthService;
 import com.example.taskmanager.service.LoginAttemptService;
+import com.example.taskmanager.service.RefreshTokenService;
 import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.service.UserPasswordVerifier;
 import com.example.taskmanager.util.JwtUtil;
@@ -47,9 +50,11 @@ public class AuthServiceImpl implements AuthService {
     private final UserPasswordVerifier userPasswordVerifier;
     private final TaskMapper taskMapper;
     private final LoginAttemptService loginAttemptService;
+    private final RefreshTokenService refreshTokenService;
 
     @Override
-    public LoginResponse login(LoginRequest request) {
+    @Transactional
+    public AuthSession login(LoginRequest request) {
         // 限流放在最前面：已经被锁的用户名连 BCrypt 都不用算，省 CPU 也省数据库
         if (loginAttemptService.isBlocked(request.getUsername())) {
             log.warn("登录失败，尝试次数过多: username={}", request.getUsername());
@@ -81,15 +86,18 @@ public class AuthServiceImpl implements AuthService {
         // 成功一次就把失败计数清掉，别让历史失败拖累正常用户
         loginAttemptService.clear(request.getUsername());
 
+        // 登录成功后顺手清该用户的老行；不放在刷新事务里，避免拉长 FOR UPDATE 临界区
+        refreshTokenService.cleanupForUser(user.getId());
+
         // 敏感字段不外泄：这里只打 ID 和用户名，密码哈希不进日志
         log.info("登录成功: userId={}, username={}", user.getId(), user.getUsername());
 
-        return buildLoginResponse(user);
+        return buildAuthSession(user);
     }
 
     @Override
     @Transactional
-    public LoginResponse register(RegisterRequest request) {
+    public AuthSession register(RegisterRequest request) {
         String username = request.getUsername().trim();
 
         // 先查一次是为了给出友好提示；并发注册时下面 catch 唯一索引冲突才是最终防线
@@ -114,7 +122,20 @@ public class AuthServiceImpl implements AuthService {
         }
 
         log.info("注册成功: userId={}, username={}", user.getId(), user.getUsername());
-        return buildLoginResponse(user);
+        return buildAuthSession(user);
+    }
+
+    /**
+     * 用 refresh 原串换新 token
+     *
+     * 事务边界必须 noRollbackFor：rotate 检测到重放/家族到期时会先作废整条链再抛异常，
+     * 外层默认回滚会把作废一起撤掉。
+     */
+    @Override
+    @Transactional(noRollbackFor = RefreshTokenException.class)
+    public AuthSession refresh(String rawRefreshToken) {
+        RefreshTokenService.Rotation rotation = refreshTokenService.rotate(rawRefreshToken);
+        return new AuthSession(buildLoginResponse(rotation.user()), rotation.rawToken());
     }
 
     @Override
@@ -133,15 +154,20 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public void logout(String jti, long ttlSeconds) {
+    @Transactional
+    public void logout(String jti, long ttlSeconds, String rawRefreshToken) {
         // 旧版本签发的 token 可能没有 jti；这类 token 只能等它自然过期。
-        // 现在签发的 token 都带 jti，注销后立即失效。
-        if (jti == null || jti.isBlank()) {
-            log.warn("注销时 token 缺少 jti，只能等待自然过期");
-            return;
+        // 黑名单写失败不该让退出失败：access token 最迟 30 分钟后自然过期。
+        if (jti != null && !jti.isBlank()) {
+            try {
+                tokenBlacklistService.revoke(jti, ttlSeconds);
+            } catch (RuntimeException e) {
+                log.warn("注销时写黑名单失败: {}", e.getMessage());
+            }
         }
-        tokenBlacklistService.revoke(jti, ttlSeconds);
+
+        // 真正让"退出后七天内又回来"失效的是这一步
+        refreshTokenService.revokeByRawToken(rawRefreshToken);
         log.info("用户注销成功: jti={}", jti);
     }
 
@@ -153,7 +179,7 @@ public class AuthServiceImpl implements AuthService {
      */
     @Override
     @Transactional
-    public LoginResponse changePassword(Long userId, ChangePasswordRequest request) {
+    public AuthSession changePassword(Long userId, ChangePasswordRequest request) {
         // 1. 旧密码不对就没必要往下走
         userPasswordVerifier.verify(userId, request.getOldPassword());
 
@@ -175,8 +201,11 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(Constants.ErrorCode.UNAUTHORIZED, "用户不存在或已被删除");
         }
 
+        // 其他设备的 refresh 全部作废，再给当前设备开一条新链
+        refreshTokenService.revokeAllForUser(userId);
+
         log.info("修改密码成功: userId={}, newTokenVersion={}", userId, user.getTokenVersion());
-        return buildLoginResponse(user);
+        return buildAuthSession(user);
     }
 
     /**
@@ -203,8 +232,9 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(Constants.ErrorCode.ACCOUNT_CONFIRM_MISMATCH, "用户名不匹配，账号未注销");
         }
 
-        // 3. 先清任务，再删账号
+        // 3. 先清任务和 refresh 记录，再删账号；三步同一个事务
         int deletedTasks = taskMapper.deleteByUserId(userId);
+        refreshTokenService.deleteAllForUser(userId);
         int rows = sysUserMapper.deleteById(userId);
         if (rows != 1) {
             log.error("注销账号失败，影响行数异常: userId={}, rows={}", userId, rows);
@@ -237,5 +267,14 @@ public class AuthServiceImpl implements AuthService {
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .build();
+    }
+
+    /**
+     * access token + 新开的 refresh 链
+     *
+     * 只有控制器知道哪一步该把 refresh 原串写进 Cookie，Service 这里只负责发。
+     */
+    private AuthSession buildAuthSession(SysUser user) {
+        return new AuthSession(buildLoginResponse(user), refreshTokenService.issue(user.getId()));
     }
 }
