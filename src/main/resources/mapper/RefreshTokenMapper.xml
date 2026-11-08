@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  refresh_token 表映射文件
+  对应接口：com.example.taskmanager.mapper.RefreshTokenMapper
+
+  所有时间参数都由 Java 传入，不写 NOW()：JDBC 连接时区和 JVM 时区不一致时，
+  混用两个时间源会让 expires_at 的比较偏出几小时。
+-->
+<mapper namespace="com.example.taskmanager.mapper.RefreshTokenMapper">
+
+    <resultMap id="RefreshTokenResultMap" type="com.example.taskmanager.entity.RefreshToken">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
+        <result column="token_hash" property="tokenHash" jdbcType="CHAR"/>
+        <result column="family_id" property="familyId" jdbcType="CHAR"/>
+        <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
+        <result column="expires_at" property="expiresAt" jdbcType="TIMESTAMP"/>
+        <result column="family_expires_at" property="familyExpiresAt" jdbcType="TIMESTAMP"/>
+        <result column="rotated_at" property="rotatedAt" jdbcType="TIMESTAMP"/>
+        <result column="revoked_at" property="revokedAt" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id"
+            parameterType="com.example.taskmanager.entity.RefreshToken">
+        INSERT INTO refresh_token
+            (user_id, token_hash, family_id, created_at, expires_at, family_expires_at)
+        VALUES
+            (#{userId}, #{tokenHash}, #{familyId}, #{createdAt}, #{expiresAt}, #{familyExpiresAt})
+    </insert>
+
+    <select id="selectByHash" resultMap="RefreshTokenResultMap" parameterType="java.lang.String">
+        SELECT id, user_id, token_hash, family_id, created_at, expires_at,
+               family_expires_at, rotated_at, revoked_at
+        FROM refresh_token
+        WHERE token_hash = #{tokenHash}
+    </select>
+
+    <!-- 刷新事务第一条语句；必须锁住这一行，普通快照读挡不住并发双花 -->
+    <select id="selectByHashForUpdate" resultMap="RefreshTokenResultMap" parameterType="java.lang.String">
+        SELECT id, user_id, token_hash, family_id, created_at, expires_at,
+               family_expires_at, rotated_at, revoked_at
+        FROM refresh_token
+        WHERE token_hash = #{tokenHash}
+        FOR UPDATE
+    </select>
+
+    <update id="markRotated">
+        UPDATE refresh_token
+        SET rotated_at = #{rotatedAt}
+        WHERE id = #{id}
+          AND rotated_at IS NULL
+    </update>
+
+    <update id="revokeFamily">
+        UPDATE refresh_token
+        SET revoked_at = #{revokedAt}
+        WHERE family_id = #{familyId}
+          AND revoked_at IS NULL
+    </update>
+
+    <update id="revokeAllByUserId">
+        UPDATE refresh_token
+        SET revoked_at = #{revokedAt}
+        WHERE user_id = #{userId}
+          AND revoked_at IS NULL
+    </update>
+
+    <delete id="deleteByUserId">
+        DELETE FROM refresh_token WHERE user_id = #{userId}
+    </delete>
+
+    <delete id="deleteStaleByUserId">
+        DELETE FROM refresh_token
+        WHERE user_id = #{userId}
+          AND (
+                expires_at &lt; #{now}
+                OR family_expires_at &lt; #{now}
+                OR (revoked_at IS NOT NULL AND revoked_at &lt; #{revokedBefore})
+              )
+    </delete>
+
+    <select id="selectFamilyIdsByUserId" resultType="java.lang.String">
+        SELECT DISTINCT family_id
+        FROM refresh_token
+        WHERE user_id = #{userId}
+    </select>
+
+</mapper>
