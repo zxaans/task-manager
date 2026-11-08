@@ -148,10 +148,12 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
      * 宽限期内把同一张新票再交回去；超过宽限期按重放处理，整链作废。
      */
     private Rotation handleRotated(RefreshToken token, SysUser user, LocalDateTime now) {
-        long seconds = Duration.between(token.getRotatedAt(), now).getSeconds();
-        long graceSeconds = jwtProperties.getRefresh().getGraceSeconds();
+        // 用毫秒比较：Duration.getSeconds() 是截断的，5.9 秒会算成 5，
+        // 把宽限悄悄放宽到接近 6 秒，边界测试也就飘了。
+        long elapsedMillis = Duration.between(token.getRotatedAt(), now).toMillis();
+        long graceMillis = jwtProperties.getRefresh().getGraceSeconds() * 1000;
 
-        if (seconds <= graceSeconds) {
+        if (elapsedMillis <= graceMillis) {
             String cached = refreshGraceCache.get(token.getFamilyId());
             if (cached == null) {
                 // 缓存没命中（Redis 挂了或 key 已淘汰）：不清链，避免误伤其他标签页
