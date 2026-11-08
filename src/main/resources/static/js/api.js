@@ -66,14 +66,57 @@
   }
 
   function getToken() {
-    var token = localStorage.getItem(TOKEN_KEY);
-    if (!token) return null;
+    // 本地 expiresAt 只用来决定"该不该提前刷新"，不再直接判死会话：
+    // 过期交给刷新流程处理，清了会话就没法续了。
+    return localStorage.getItem(TOKEN_KEY);
+  }
+
+  function needsRefresh() {
     var user = getUser();
-    if (user && user.expiresAt && Date.now() > user.expiresAt) {
-      clearSession();
-      return null;
-    }
-    return token;
+    return !!(user && user.expiresAt && Date.now() > user.expiresAt - 60 * 1000);
+  }
+
+  var refreshPromise = null;
+
+  /**
+   * 用 refresh Cookie 换新的 access token
+   *
+   * 单飞：同一页面多个请求同时需要刷新时只发一次，避免并发轮换互相踩。
+   * 失败时抛 ApiError，由调用方决定是否清会话跳登录。
+   */
+  function refreshSession() {
+    if (refreshPromise) return refreshPromise;
+
+    refreshPromise = fetch(BASE + "/auth/refresh", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      credentials: "same-origin"
+    })
+      .then(async function (response) {
+        var text = await response.text();
+        var payload = null;
+        if (text) {
+          try {
+            payload = JSON.parse(text);
+          } catch (e) {
+            payload = null;
+          }
+        }
+        if (!response.ok || !payload || payload.code !== 0 || !payload.data) {
+          throw new ApiError(
+            (payload && payload.message) || "登录已失效，请重新登录",
+            (payload && payload.code) || 30012,
+            response.status
+          );
+        }
+        saveSession(payload.data);
+        return payload.data;
+      })
+      .finally(function () {
+        refreshPromise = null;
+      });
+
+    return refreshPromise;
   }
 
   function isLoggedIn() {
@@ -122,6 +165,19 @@
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
     var token = auth ? getToken() : null;
+
+    // access token 快过期就主动刷新，别让用户每 30 分钟撞一次"第一个请求等刷新"
+    if (auth && token && needsRefresh()) {
+      try {
+        await refreshSession();
+        token = getToken();
+      } catch (e) {
+        clearSession();
+        goLogin(e.message || "登录已失效，请重新登录");
+        throw e;
+      }
+    }
+
     if (auth && !token) {
       goLogin("登录已失效，请重新登录");
       throw new ApiError("未登录", 30001, 401);
@@ -146,6 +202,18 @@
         payload = JSON.parse(text);
       } catch (e) {
         payload = null;
+      }
+    }
+
+    if (response.status === 401 && auth && !options._retried) {
+      // access token 过期：先刷新一次，再重放原请求；刷新失败才真正退出
+      try {
+        await refreshSession();
+        return request(path, Object.assign({}, options, { _retried: true }));
+      } catch (e) {
+        clearSession();
+        goLogin(e.message || "登录已失效，请重新登录");
+        throw e;
       }
     }
 
@@ -315,6 +383,7 @@
     updateUser: updateUser,
     getUser: getUser,
     getToken: getToken,
+    refreshSession: refreshSession,
     clearSession: clearSession,
     isLoggedIn: isLoggedIn,
     goLogin: goLogin,
