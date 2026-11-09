@@ -98,6 +98,39 @@ public class Constants {
     }
 
     /**
+     * 任务优先级常量
+     * 删除验密跟着优先级走：低/中只做二次确认，高必须验登录密码
+     */
+    public static class TaskPriority {
+        public static final int LOW = 0;        // 低
+        public static final int MEDIUM = 1;     // 中（默认）
+        public static final int HIGH = 2;       // 高
+
+        /**
+         * 校验优先级是否合法
+         * @param priority 优先级值
+         * @return true=合法 false=非法
+         */
+        public static boolean isValid(int priority) {
+            return priority == LOW || priority == MEDIUM || priority == HIGH;
+        }
+
+        /**
+         * 获取优先级中文描述
+         * @param priority 优先级值
+         * @return 中文描述
+         */
+        public static String getDesc(int priority) {
+            switch (priority) {
+                case LOW: return "低";
+                case MEDIUM: return "中";
+                case HIGH: return "高";
+                default: return Str.UNKNOWN;
+            }
+        }
+    }
+
+    /**
      * 分页默认参数
      */
     public static class Page {

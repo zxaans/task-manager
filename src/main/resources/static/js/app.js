@@ -12,6 +12,10 @@
   var STATUS_DOING = 1;
   var STATUS_DONE = 2;
 
+  var PRIORITY_LOW = 0;
+  var PRIORITY_MEDIUM = 1;
+  var PRIORITY_HIGH = 2;
+
   var state = {
     status: null,
     pageNum: 1,
@@ -178,8 +182,8 @@
       actions += '<button class="task-action primary" type="button" data-action="complete">完成</button>';
     }
     actions += '<button class="task-action" type="button" data-action="edit">编辑</button>';
-    // 任何状态都能删。已完成的任务弹窗里会多要一次密码，
-    // 待办和进行中只要点一下确认——后端不再限制状态。
+    // 任何状态都能删。高优先级任务弹窗里会多要一次密码，
+    // 低/中只要点一下确认——后端只看优先级，不看状态。
     actions += '<button class="task-action danger" type="button" data-action="delete">删除</button>';
 
     return (
@@ -479,15 +483,16 @@
     if (!task) return;
     state.pendingDelete = task;
 
-    var isDone = Number(task.status) === STATUS_DONE;
+    // 验密跟优先级走：高优先级才要密码，跟做没做完无关
+    var needsPassword = Number(task.priority) === PRIORITY_HIGH;
     var title = task.title || "未命名任务";
 
-    el.confirmMessage.textContent = isDone
-      ? "「" + title + "」已经完成，删掉就没有了。请输入登录密码确认。"
+    el.confirmMessage.textContent = needsPassword
+      ? "「" + title + "」是高优先级任务，删掉就没有了。请输入登录密码确认。"
       : "确定删除「" + title + "」吗？删除后无法恢复。";
 
-    // 密码框只在删已完成任务时露出来，其他状态只做二次确认
-    el.deletePasswordField.hidden = !isDone;
+    // 密码框只在高优先级任务时露出来，低/中只做二次确认
+    el.deletePasswordField.hidden = !needsPassword;
     el.deletePassword.value = "";
     el.deletePassword.setAttribute("aria-invalid", "false");
     el.deletePasswordError.textContent = "";
@@ -495,7 +500,7 @@
 
     openModal("confirmModal");
 
-    if (isDone) {
+    if (needsPassword) {
       window.setTimeout(function () {
         el.deletePassword.focus();
       }, 80);
@@ -573,11 +578,11 @@
     var task = state.pendingDelete;
     if (!task) return;
 
-    var isDone = Number(task.status) === STATUS_DONE;
-    var password = isDone ? el.deletePassword.value : null;
+    var needsPassword = Number(task.priority) === PRIORITY_HIGH;
+    var password = needsPassword ? el.deletePassword.value : null;
 
     // 密码为空先在本地挡掉，省一次请求
-    if (isDone && !password) {
+    if (needsPassword && !password) {
       el.deletePasswordField.classList.add("is-invalid");
       el.deletePassword.setAttribute("aria-invalid", "true");
       el.deletePasswordError.textContent = "请输入登录密码";
@@ -603,7 +608,7 @@
       // 密码错了就留在弹窗里让人重试，别关掉重来一遍
       el.deleteAlertText.textContent = err.message || "删除失败，请稍后重试";
       el.deleteAlert.hidden = false;
-      if (isDone) {
+      if (needsPassword) {
         el.deletePassword.select();
         el.deletePassword.focus();
       }

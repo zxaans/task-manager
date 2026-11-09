@@ -159,11 +159,14 @@ public class TaskServiceImpl implements TaskService {
      * 业务规则：
      *   1. 任务必须存在且属于当前用户
      *   2. 任何状态都能删
-     *   3. 已完成的任务要再验一次登录密码：删掉的历史没有回收站，误点代价最高
+     *   3. 高优先级任务要再验一次登录密码：删掉的是对外承诺的留痕，补不回来
+     *   4. 低/中优先级只靠二次确认，后端不读密码；传了也忽略
+     *
+     * 这是防误触，不是防越权：能把优先级改成低再删，真正的越权由登录态和 user_id 拦。
      *
      * @param userId 当前登录用户ID
      * @param id 任务ID
-     * @param password 登录密码，只有已完成任务会用到
+     * @param password 登录密码，只有高优先级任务会用到
      */
     @Override
     public void delete(Long userId, Long id, String password) {
@@ -176,8 +179,10 @@ public class TaskServiceImpl implements TaskService {
         // 2. 校验任务存在且属于当前用户
         Task exist = getById(userId, id);
 
-        // 3. 已完成的任务要求二次输入密码，防止手滑删掉历史记录
-        if (exist.isDone()) {
+        // 3. 高优先级任务要求二次输入密码；低/中即使带了密码也不校验
+        Integer priority = exist.getPriority();
+        // 老数据 priority 为空时按「中」处理，升级后不会突然要密码
+        if (priority != null && priority == Constants.TaskPriority.HIGH) {
             userPasswordVerifier.verify(userId, password);
         }
 
@@ -188,7 +193,8 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "删除任务失败");
         }
 
-        log.info("删除任务成功: id={}, userId={}, status={}", id, userId, exist.getStatus());
+        log.info("删除任务成功: id={}, userId={}, status={}, priority={}",
+                id, userId, exist.getStatus(), priority);
     }
 
     /**

@@ -127,11 +127,11 @@ public class TaskController {
      *
      * @param userId 当前登录用户ID
      * @param id 任务ID
-     * @param request 删除请求，仅删除已完成任务时需要 password
+     * @param request 删除请求，仅删除高优先级任务时需要 password
      * @return 空结果
      */
     @DeleteMapping("/{id}")
-    @Operation(summary = "删除任务", description = "任何状态都能删；删除已完成任务需要在请求体里带当前账号密码，只能删自己的任务")
+    @Operation(summary = "删除任务", description = "任何状态都能删；删除高优先级任务需要在请求体里带当前账号密码，低/中优先级不校验密码；只能删自己的任务")
     public Result<Void> delete(
             @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")

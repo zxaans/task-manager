@@ -281,7 +281,7 @@
         query: { status: status }
       });
     },
-    // 删除已完成任务要带密码；待办和进行中传不传都行，后端不校验
+    // 删除高优先级任务要带密码；低/中传不传都行，后端直接忽略
     remove: function (id, password) {
       return request("/tasks/" + id, {
         method: "DELETE",

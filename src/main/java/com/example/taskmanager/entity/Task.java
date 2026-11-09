@@ -103,15 +103,6 @@ public class Task {
     }
 
     /**
-     * 判断任务是否已完成
-     * 
-     * @return true=已完成 false=未完成
-     */
-    public boolean isDone() {
-        return this.status != null && this.status == com.example.taskmanager.constant.Constants.TaskStatus.DONE;
-    }
-
-    /**
      * 判断任务是否可开始（待办状态）
      * 
      * @return true=可开始 false=不可开始
