@@ -2,6 +2,7 @@ package com.example.taskmanager.service;
 
 import com.example.taskmanager.common.PageResult;
 import com.example.taskmanager.dto.PeriodPreview;
+import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.dto.TaskView;
 import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.mapper.TaskMapper;
@@ -111,10 +112,12 @@ public interface TaskService {
     PeriodPreview previewPeriod(LocalDate anchor, int intervalDays);
 
     /**
-     * 获取当前用户的任务状态统计
+     * 获取当前用户的任务统计
+     *
+     * 口径与列表分桶一致：一次性已完成 + 循环本期已完成都算「已完成」。
      *
      * @param userId 当前登录用户ID
-     * @return 各状态数量列表
+     * @return 统计数字、扇形图分段数据和跨零点心跳
      */
-    List<TaskMapper.StatusCount> getStatusStatistics(Long userId);
+    TaskStatistics getStatusStatistics(Long userId);
 }

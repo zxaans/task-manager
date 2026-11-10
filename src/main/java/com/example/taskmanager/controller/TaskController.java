@@ -6,6 +6,7 @@ import com.example.taskmanager.constant.Constants;
 import com.example.taskmanager.dto.CreateTaskRequest;
 import com.example.taskmanager.dto.DeleteTaskRequest;
 import com.example.taskmanager.dto.PeriodPreview;
+import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.dto.TaskView;
 import com.example.taskmanager.dto.UpdateTaskRequest;
 import com.example.taskmanager.entity.Task;
@@ -256,11 +257,10 @@ public class TaskController {
      * @return 状态统计列表
      */
     @GetMapping("/statistics")
-    @Operation(summary = "获取任务状态统计", description = "统计当前用户各状态任务数量")
-    public Result<List<TaskMapper.StatusCount>> getStatistics(
+    @Operation(summary = "获取任务统计", description = "口径与列表分桶一致：一次性已完成与循环本期已完成都算已完成")
+    public Result<TaskStatistics> getStatistics(
             @RequestAttribute("userId") Long userId) {
-        log.debug("获取状态统计请求: userId={}", userId);
-        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics(userId);
-        return Result.success(stats);
+        log.debug("获取统计请求: userId={}", userId);
+        return Result.success(taskService.getStatusStatistics(userId));
     }
 }

@@ -137,12 +137,23 @@ public interface TaskMapper {
     /**
      * 分页查询当前用户的任务列表
      *
-     * @param page   MyBatis-Plus 分页对象
-     * @param userId 当前登录用户ID
-     * @param status 状态筛选（可选，null 表示不筛选）
+     * @param page         MyBatis-Plus 分页对象
+     * @param userId       当前登录用户ID
+     * @param status       状态筛选（可选，null 表示不筛选）
+     * @param completedIds 本期已完成的循环任务 id；分桶用，null 或空表示没有
      * @return 任务列表（自动填充到 Page 对象中）
      */
-    <T> IPage<Task> selectPage(IPage<Task> page, @Param("userId") Long userId, @Param("status") Integer status);
+    <T> IPage<Task> selectPage(IPage<Task> page,
+                               @Param("userId") Long userId,
+                               @Param("status") Integer status,
+                               @Param("completedIds") java.util.List<Long> completedIds);
+
+    /**
+     * 查当前用户所有循环任务（id、状态、锚点、区间）
+     *
+     * 分桶与统计都要现算窗口，所以把整批捞出来在 Java 里算，不在 SQL 里复写 PeriodCalculator。
+     */
+    java.util.List<Task> selectRepeatTasks(@Param("userId") Long userId);
 
     /**
      * 查询当前用户的任务总数（用于分页）
@@ -154,12 +165,12 @@ public interface TaskMapper {
     int selectCount(@Param("userId") Long userId, @Param("status") Integer status);
 
     /**
-     * 按状态统计当前用户的任务数量
+     * 按状态统计当前用户的一次性任务数量
      *
-     * @param userId 当前登录用户ID
-     * @return 状态-数量映射
+     * 循环任务的 status 不代表完成（本期完成靠 task_completion），
+     * 所以统计卡的一次性部分单独走这条，不和循环混在一起。
      */
-    List<StatusCount> countByStatus(@Param("userId") Long userId);
+    List<StatusCount> countOneOffByStatus(@Param("userId") Long userId);
 
     /**
      * 状态统计内部类

@@ -3,6 +3,7 @@ package com.example.taskmanager;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.taskmanager.entity.Task;
+import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
 import com.example.taskmanager.support.TestTokenBlacklistConfig;
@@ -210,17 +211,13 @@ class TaskManagerApplicationTests {
         taskService.create(TEST_USER_ID, Task.builder().title("已完成1").status(2).build());
 
         // When: 查询统计
-        List<TaskMapper.StatusCount> stats = taskService.getStatusStatistics(TEST_USER_ID);
+        TaskStatistics stats = taskService.getStatusStatistics(TEST_USER_ID);
 
         // Then: 验证统计结果
-        assert stats != null && !stats.isEmpty() : "统计结果不应为空";
-        
-        long todoCount = stats.stream()
-                .filter(s -> s.getStatus() == 0)
-                .mapToLong(TaskMapper.StatusCount::getCount)
-                .sum();
-        assert todoCount >= 2 : "待办数量应至少为2";
-        
+        assert stats != null : "统计结果不应为空";
+        assert stats.getTodo() >= 2 : "待办数量应至少为2";
+        assert stats.getDoneTotal() >= 1 : "已完成数量应至少为1";
+
         System.out.println("状态统计: " + stats);
     }
 
@@ -245,7 +242,7 @@ class TaskManagerApplicationTests {
         
         // 测试分页查询（MyBatis-Plus 分页）
         IPage<Task> page = new Page<>(1, 10);
-        IPage<Task> result = taskMapper.selectPage(page, TEST_USER_ID, null);
+        IPage<Task> result = taskMapper.selectPage(page, TEST_USER_ID, null, null);
         assert !result.getRecords().isEmpty() : "分页查询结果不应为空";
         
         // 测试总数查询

@@ -108,6 +108,13 @@ public class Task {
     private LocalDateTime remindedAt;
 
     /**
+     * 循环任务在「下次重置前多少分钟」提醒；NULL 表示不提醒
+     * 只对循环有效，和 remindAt 互斥；上限 7 天且不能超过任务区间长度
+     */
+    @TableField("remind_before_minutes")
+    private Integer remindBeforeMinutes;
+
+    /**
      * 创建时间
      * 插入时自动填充，不手动设置
      */

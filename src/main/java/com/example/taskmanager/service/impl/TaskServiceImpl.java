@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.taskmanager.common.PageResult;
 import com.example.taskmanager.constant.Constants;
 import com.example.taskmanager.dto.PeriodPreview;
+import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.dto.TaskView;
 import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.entity.TaskCompletion;
@@ -350,13 +351,15 @@ public class TaskServiceImpl implements TaskService {
         Page<Task> page = new Page<>(pageNum, pageSize);
 
         // 3. 查询（MyBatis-Plus 自动处理分页，SQL 里带 user_id 条件）
-        IPage<Task> result = taskMapper.selectPage(page, userId, status);
+        //    分桶需要知道哪些循环任务本期已完成，窗口在 Java 算，SQL 只吃 id 集合
+        Buckets buckets = computeBuckets(userId);
+        IPage<Task> result = taskMapper.selectPage(page, userId, status, buckets.completedIds());
 
         // 4. 封装返回
         // 分页元数据统一交给 withTotal 计算：total/totalPages/hasNext/hasPrev 必须同源，
         // 避免 builder 漏算 hasNext/hasPrev 导致前端永远拿不到"下一页"
         PageResult<TaskView> pageResult = PageResult.<TaskView>builder()
-                .list(enrich(result.getRecords(), userId))
+                .list(enrich(result.getRecords(), buckets.completedIds(), PeriodCalculator.today()))
                 .pageNum((int) result.getCurrent())
                 .pageSize((int) result.getSize())
                 .build();
@@ -366,44 +369,20 @@ public class TaskServiceImpl implements TaskService {
     /**
      * 给整页任务补周期派生字段
      *
-     * 完成状态一次 IN 查询解决，不在循环里查库：整页最多 100 条，
-     * 逐条查就是 100 次往返，列表页会被拖垮。
+     * 完成状态直接用外面算好的 id 集合，不再为这一页单独查一次：
+     * 分桶和列表本来就要算同一份数据，重复查只会让两处口径有机会分叉。
      */
-    private List<TaskView> enrich(List<Task> tasks, Long userId) {
-        LocalDate today = PeriodCalculator.today();
-
-        Map<Long, LocalDate> windowByTask = new HashMap<>();
-        List<Long> repeatTaskIds = new ArrayList<>();
-        List<LocalDate> distinctPeriods = new ArrayList<>();
-
+    private List<TaskView> enrich(List<Task> tasks, java.util.Collection<Long> completedIds, LocalDate today) {
+        List<TaskView> views = new ArrayList<>(tasks.size());
         for (Task task : tasks) {
             Integer interval = task.getRepeatIntervalDays();
             if (interval == null) {
+                boolean done = Integer.valueOf(Constants.TaskStatus.DONE).equals(task.getStatus());
+                views.add(buildView(task, null, done));
                 continue;
             }
-            repeatTaskIds.add(task.getId());
             LocalDate periodStart = PeriodCalculator.periodStart(today, task.getRepeatAnchorDate(), interval);
-            windowByTask.put(task.getId(), periodStart);
-            // 未开始（null）不参与查询，也不可能有人盖过章
-            if (periodStart != null && !distinctPeriods.contains(periodStart)) {
-                distinctPeriods.add(periodStart);
-            }
-        }
-
-        Set<String> completedKeys = new HashSet<>();
-        if (!repeatTaskIds.isEmpty() && !distinctPeriods.isEmpty()) {
-            List<TaskCompletion> rows = taskCompletionMapper
-                    .selectCompletedInPeriods(userId, repeatTaskIds, distinctPeriods);
-            for (TaskCompletion row : rows) {
-                completedKeys.add(completionKey(row.getTaskId(), row.getPeriodStartDate()));
-            }
-        }
-
-        List<TaskView> views = new ArrayList<>(tasks.size());
-        for (Task task : tasks) {
-            LocalDate periodStart = windowByTask.get(task.getId());
-            boolean completed = periodStart != null
-                    && completedKeys.contains(completionKey(task.getId(), periodStart));
+            boolean completed = periodStart != null && completedIds.contains(task.getId());
             views.add(buildView(task, periodStart, completed));
         }
         return views;
@@ -452,10 +431,6 @@ public class TaskServiceImpl implements TaskService {
         view.setNextResetAt(PeriodCalculator.periodEnd(periodStart, interval).atStartOfDay());
         view.setCompletedThisPeriod(completedThisPeriod);
         return view;
-    }
-
-    private String completionKey(Long taskId, LocalDate periodStart) {
-        return taskId + "|" + periodStart;
     }
 
     /**
@@ -598,16 +573,134 @@ public class TaskServiceImpl implements TaskService {
     }
 
     /**
-     * 获取当前用户的任务状态统计
-     * 
-     * @param userId 当前登录用户ID
-     * @return 各状态数量列表
+     * 获取当前用户的任务统计
+     *
+     * 和列表分桶共用 computeBuckets：卡片上的数字必须和列表里数出来的一致。
      */
     @Override
     @Transactional(readOnly = true)
-    public List<TaskMapper.StatusCount> getStatusStatistics(Long userId) {
+    public TaskStatistics getStatusStatistics(Long userId) {
         validateUserId(userId);
-        return taskMapper.countByStatus(userId);
+        return computeBuckets(userId).statistics();
+    }
+
+    /**
+     * 一次算出分桶需要的全部数据
+     *
+     * 列表和统计都调它：窗口在 Java 算，SQL 只吃 id 集合，
+     * 保证「列表里已完成的条数」和「统计卡的 doneTotal」永远一致。
+     */
+    private Buckets computeBuckets(Long userId) {
+        LocalDate today = PeriodCalculator.today();
+        LocalDateTime now = LocalDateTime.now(clock);
+
+        List<Task> repeatTasks = taskMapper.selectRepeatTasks(userId);
+
+        Map<Long, LocalDate> windowByTask = new HashMap<>();
+        List<Long> repeatIds = new ArrayList<>();
+        List<LocalDate> distinctPeriods = new ArrayList<>();
+        for (Task t : repeatTasks) {
+            LocalDate ps = PeriodCalculator.periodStart(today, t.getRepeatAnchorDate(), t.getRepeatIntervalDays());
+            windowByTask.put(t.getId(), ps);
+            if (ps != null) {
+                repeatIds.add(t.getId());
+                if (!distinctPeriods.contains(ps)) {
+                    distinctPeriods.add(ps);
+                }
+            }
+        }
+
+        Set<Long> completedIds = new HashSet<>();
+        if (!repeatIds.isEmpty() && !distinctPeriods.isEmpty()) {
+            List<TaskCompletion> rows = taskCompletionMapper
+                    .selectCompletedInPeriods(userId, repeatIds, distinctPeriods);
+            for (TaskCompletion row : rows) {
+                LocalDate ps = windowByTask.get(row.getTaskId());
+                // 必须按 taskId + periodStart 配对：两个 IN 是叉积，
+                // 任务 A 的历史窗口可能正好等于任务 B 的当前窗口
+                if (ps != null && ps.equals(row.getPeriodStartDate())) {
+                    completedIds.add(row.getTaskId());
+                }
+            }
+        }
+
+        // 一次性：按 status 分组，循环任务的 status 不参与
+        int oneOffTodo = 0;
+        int oneOffDoing = 0;
+        int oneOffDone = 0;
+        for (TaskMapper.StatusCount row : taskMapper.countOneOffByStatus(userId)) {
+            int count = row.getCount() == null ? 0 : row.getCount().intValue();
+            if (Integer.valueOf(Constants.TaskStatus.TODO).equals(row.getStatus())) {
+                oneOffTodo += count;
+            } else if (Integer.valueOf(Constants.TaskStatus.DOING).equals(row.getStatus())) {
+                oneOffDoing += count;
+            } else if (Integer.valueOf(Constants.TaskStatus.DONE).equals(row.getStatus())) {
+                oneOffDone += count;
+            }
+        }
+
+        // 循环：未开始进待办；本期完成进已完成；其余按 status 分待办/进行中
+        int repeatTodo = 0;
+        int repeatDoing = 0;
+        int repeatDone = 0;
+        LocalDateTime heartbeat = null;
+        for (Task t : repeatTasks) {
+            LocalDate ps = windowByTask.get(t.getId());
+            if (ps == null) {
+                repeatTodo++;
+                // 未开始的单任务 nextResetAt 是 null，心跳得用锚点，否则锚点到达时前端不会刷新
+                heartbeat = earlier(heartbeat, t.getRepeatAnchorDate().atStartOfDay(), now);
+                continue;
+            }
+            if (completedIds.contains(t.getId())) {
+                repeatDone++;
+            } else if (Integer.valueOf(Constants.TaskStatus.DOING).equals(t.getStatus())) {
+                repeatDoing++;
+            } else {
+                repeatTodo++;
+            }
+            heartbeat = earlier(heartbeat,
+                    PeriodCalculator.periodEnd(ps, t.getRepeatIntervalDays()).atStartOfDay(), now);
+        }
+
+        int todo = oneOffTodo + repeatTodo;
+        int doing = oneOffDoing + repeatDoing;
+        int doneTotal = oneOffDone + repeatDone;
+        int total = todo + doing + doneTotal;
+        double rate = total == 0 ? 0.0 : Math.round(doneTotal * 10000.0 / total) / 10000.0;
+
+        TaskStatistics statistics = TaskStatistics.builder()
+                .todo(todo)
+                .doing(doing)
+                .doneTotal(doneTotal)
+                .oneOffDone(oneOffDone)
+                .repeatDoneThisPeriod(repeatDone)
+                .completionRate(rate)
+                .nextResetAt(heartbeat)
+                .build();
+
+        return new Buckets(new ArrayList<>(completedIds), statistics);
+    }
+
+    /**
+     * 取更早且仍在未来的那个时间点
+     *
+     * 心跳只关心「下一次窗口切换」，已经过去的时间点没有可比性。
+     */
+    private LocalDateTime earlier(LocalDateTime current, LocalDateTime candidate, LocalDateTime now) {
+        if (candidate == null || !candidate.isAfter(now)) {
+            return current;
+        }
+        return current == null || candidate.isBefore(current) ? candidate : current;
+    }
+
+    /**
+     * 分桶结果
+     *
+     * @param completedIds 本期已完成的循环任务 id，分页 SQL 和列表派生字段都用它
+     * @param statistics   统计卡数据
+     */
+    private record Buckets(List<Long> completedIds, TaskStatistics statistics) {
     }
 
     /**

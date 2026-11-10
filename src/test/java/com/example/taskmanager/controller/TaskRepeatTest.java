@@ -107,11 +107,16 @@ class TaskRepeatTest {
                 .andExpect(jsonPath("$.data.status").value(Constants.TaskStatus.TODO))
                 .andExpect(jsonPath("$.data.completedThisPeriod").value(true));
 
-        // 「已完成」筛选只装一次性任务，循环任务不该出现在里面
-        mockMvc.perform(get("/tasks").param("status", "2").param("pageSize", "100")
+        // 分桶后：本期完成的循环任务不在待办里，但会出现在已完成里，status 仍然不动
+        mockMvc.perform(get("/tasks").param("status", "0").param("pageSize", "100")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
                 .andExpect(jsonPath("$.data.list[?(@.id == " + id + ")]").isEmpty());
+
+        mockMvc.perform(get("/tasks").param("status", "2").param("pageSize", "100")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.list[?(@.id == " + id + ")]").isNotEmpty());
     }
 
     @Test

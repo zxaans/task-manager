@@ -243,12 +243,47 @@
         FROM task
         <where>
             user_id = #{userId}
-            <!-- 状态筛选：只有 status 不为 null 时才加入 WHERE 条件 -->
-            <if test="status != null">
-                AND status = #{status}
-            </if>
+            <choose>
+                <when test="status == null">
+                    <!-- 全部视图：不加状态条件 -->
+                </when>
+                <when test="status == 2">
+                    <!-- 已完成 = 一次性 status=2 / 循环本期已完成。
+                         循环这部分靠 completedIds 传进来，SQL 不做日期运算 -->
+                    AND (
+                        (repeat_interval_days IS NULL AND status = 2)
+                        <if test="completedIds != null and completedIds.size() > 0">
+                            OR (repeat_interval_days IS NOT NULL AND id IN
+                                <foreach collection="completedIds" item="cid" open="(" separator="," close=")">
+                                    #{cid}
+                                </foreach>)
+                        </if>
+                    )
+                </when>
+                <otherwise>
+                    <!-- 待办 / 进行中 = 一次性按 status / 循环按 status 且本期未完成 -->
+                    AND (
+                        (repeat_interval_days IS NULL AND status = #{status})
+                        OR (repeat_interval_days IS NOT NULL AND status = #{status}
+                            <if test="completedIds != null and completedIds.size() > 0">
+                                AND id NOT IN
+                                <foreach collection="completedIds" item="cid" open="(" separator="," close=")">
+                                    #{cid}
+                                </foreach>
+                            </if>
+                        )
+                    )
+                </otherwise>
+            </choose>
         </where>
         ORDER BY create_time DESC  <!-- 按创建时间倒序，必须用 XML 注释，否则分页插件追加的 LIMIT 会被吃掉 -->
+    </select>
+
+    <select id="selectRepeatTasks" resultMap="TaskResultMap">
+        SELECT id, user_id, status, repeat_interval_days, repeat_anchor_date
+        FROM task
+        WHERE user_id = #{userId}
+          AND repeat_interval_days IS NOT NULL
     </select>
 
     <!-- 
@@ -270,12 +305,13 @@
       按状态统计数量
       用于仪表盘展示各状态任务数
     -->
-    <select id="countByStatus" resultType="com.example.taskmanager.mapper.TaskMapper$StatusCount">
-        SELECT 
+    <select id="countOneOffByStatus" resultType="com.example.taskmanager.mapper.TaskMapper$StatusCount">
+        SELECT
             status,
             COUNT(*) as count
         FROM task
         WHERE user_id = #{userId}
+          AND repeat_interval_days IS NULL
         GROUP BY status
     </select>
 
