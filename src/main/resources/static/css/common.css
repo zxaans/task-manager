@@ -458,7 +458,9 @@ select.input {
   width: 100%;
   max-width: 560px;
   max-height: calc(100vh - 48px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-lg);
@@ -520,6 +522,31 @@ select.input {
 
 .modal-body {
   padding: 16px 26px 4px;
+  /* 滚动放在 body 内部：滚动条不会压在 modal 的圆角上。
+     不用 flex 压缩——容器高度是 auto 时它不可靠，直接给 body 一个上限。
+     240px ≈ 模态外边距 48 + header 96 + footer 96 */
+  max-height: calc(100vh - 240px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #d5dde8 transparent;
+}
+
+.modal-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+  background: #d5dde8;
+  border-radius: 4px;
+}
+
+.modal-header,
+.modal-footer {
+  flex: none;
 }
 
 .modal-footer {
