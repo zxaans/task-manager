@@ -30,6 +30,7 @@
     editingRepeat: false,
     // 打开弹窗时库里的提醒值：用来判断"用户是清空了还是根本没动"
     remindOriginal: null,
+    remindBeforeOriginal: null,
     notifyOpen: false,
     // 跨零点心跳：统计接口给的最早 nextResetAt，过期就全量重拉
     heartbeat: null
@@ -107,6 +108,9 @@
     taskRemindAt: $("taskRemindAt"),
     taskRemindClear: $("taskRemindClear"),
     taskRemindError: $("taskRemindError"),
+    taskRemindBeforeField: $("taskRemindBeforeField"),
+    taskRemindBefore: $("taskRemindBefore"),
+    taskRemindBeforeError: $("taskRemindBeforeError"),
 
     notifyBtn: $("notifyBtn"),
     notifyBadge: $("notifyBadge"),
@@ -241,11 +245,14 @@
 
   function repeatMetaText(task) {
     var days = Number(task.repeatIntervalDays);
+    var before = task.remindBeforeMinutes
+      ? " · 提前 " + formatBefore(task.remindBeforeMinutes) + "提醒"
+      : "";
     if (task.notStarted) {
-      return "每 " + days + " 天 · " + formatShortDate(task.startsAt) + " 开始";
+      return "每 " + days + " 天 · " + formatShortDate(task.startsAt) + " 开始" + before;
     }
     return "每 " + days + " 天 · 自 " + formatShortDate(task.repeatAnchorDate) + " 起 · 下次重置 " +
-      formatShortDate(task.nextResetAt) + " " + String(task.nextResetAt || "").slice(11, 16);
+      formatShortDate(task.nextResetAt) + " " + String(task.nextResetAt || "").slice(11, 16) + before;
   }
 
   function repeatBadge(task) {
@@ -679,15 +686,45 @@
     return String(value).slice(0, 16);
   }
 
+  /**
+   * 提前提醒的档位跟着区间收窄
+   *
+   * 每日任务选不了「提前 2 天」——提醒点会落进上一个窗口。
+   * 前端先禁用，别让用户提交完才吃 10001。
+   */
+  function syncRemindBeforeOptions() {
+    var days = Number(el.taskInterval.value) || 0;
+    var maxMinutes = days * 24 * 60;
+    Array.prototype.forEach.call(el.taskRemindBefore.options, function (opt) {
+      if (!opt.value) return;
+      opt.disabled = Number(opt.value) > maxMinutes;
+    });
+    var selected = el.taskRemindBefore.selectedOptions && el.taskRemindBefore.selectedOptions[0];
+    if (selected && selected.disabled) {
+      el.taskRemindBefore.value = "";
+    }
+  }
+
+  /** 提前量的展示文案：≥48 小时说天，≥1 小时说小时，其余说分钟 */
+  function formatBefore(minutes) {
+    var m = Number(minutes);
+    if (!m) return "";
+    if (m >= 48 * 60) return (m / (24 * 60)) + " 天";
+    if (m >= 60) return (m / 60) + " 小时";
+    return m + " 分钟";
+  }
+
   function syncRepeatBox() {
     var on = repeatToggleOn();
     el.taskRepeatBox.hidden = !on;
-    // 提醒只支持一次性任务：切到循环时把入口藏起来，顺便清掉可能残留的值
+    // 提醒有两套模型：一次性用绝对时间，循环用「提前多少」
     el.taskRemindField.hidden = on;
+    el.taskRemindBeforeField.hidden = !on;
     if (on) {
       el.taskRemindAt.value = "";
       setTaskError("taskRemindField", "taskRemindError", "");
     }
+    syncRemindBeforeOptions();
     if (!on) {
       setTaskError("taskAnchorField", "taskAnchorError", "");
       setTaskError("taskIntervalField", "taskIntervalError", "");
@@ -762,7 +799,9 @@
       el.taskInterval.value = isRepeat ? task.repeatIntervalDays : 7;
 
       state.remindOriginal = task.remindAt || null;
+      state.remindBeforeOriginal = task.remindBeforeMinutes || null;
       el.taskRemindAt.value = toDatetimeLocal(task.remindAt);
+      el.taskRemindBefore.value = task.remindBeforeMinutes ? String(task.remindBeforeMinutes) : "";
     } else {
       el.taskModalTitle.textContent = "新建任务";
       el.taskModalSubtitle.textContent = "写清楚要做什么，之后就不用再想。";
@@ -777,10 +816,13 @@
       el.taskInterval.value = 7;
 
       state.remindOriginal = null;
+      state.remindBeforeOriginal = null;
       el.taskRemindAt.value = "";
+      el.taskRemindBefore.value = "";
     }
 
     setTaskError("taskRemindField", "taskRemindError", "");
+    setTaskError("taskRemindBeforeField", "taskRemindBeforeError", "");
 
     syncRepeatBox();
     syncDowngradeField();
@@ -872,10 +914,12 @@
       }
     }
 
-    // 提醒：只有一次性任务能设。与旧值相同就不检查是否已过期，
-    // 否则改个标题会被过期的回显值卡死（后端同一条规则）
+    // 提醒：一次性用绝对时间，循环用提前量。与旧值相同就不检查是否已过期，
+    // 否则改个标题会被过期的回显值卡住（后端同一条规则）
     var remindInput = repeatOn ? "" : el.taskRemindAt.value;
     var remindIso = remindInput ? remindInput + ":00" : null;
+    var remindBefore = repeatOn && el.taskRemindBefore.value
+      ? Number(el.taskRemindBefore.value) : null;
     var remindUnchanged = !!state.remindOriginal && !!remindIso
       && toDatetimeLocal(state.remindOriginal) === remindInput;
     if (remindIso && !remindUnchanged && new Date(remindIso).getTime() <= Date.now()) {
@@ -908,6 +952,10 @@
             // 原来有提醒、现在输入框空了：明确告诉后端要清掉
             body.clearRemindAt = true;
           }
+        } else if (remindBefore) {
+          body.remindBeforeMinutes = remindBefore;
+        } else if (state.remindBeforeOriginal) {
+          body.clearRemindBefore = true;
         }
         await TaskApi.tasks.update(id, body);
         TaskApi.toast("任务已更新", "success");
@@ -918,6 +966,7 @@
           createBody.repeatAnchorDate = anchor;
         }
         if (remindIso) createBody.remindAt = remindIso;
+        if (repeatOn && remindBefore) createBody.remindBeforeMinutes = remindBefore;
         await TaskApi.tasks.create(createBody);
         TaskApi.toast("任务已创建", "success");
       }
@@ -956,10 +1005,13 @@
   });
   el.taskAnchor.addEventListener("change", schedulePreview);
   el.taskInterval.addEventListener("input", schedulePreview);
+  // 区间一变，提前提醒的可用档位也要跟着收窄
+  el.taskInterval.addEventListener("input", syncRemindBeforeOptions);
   el.taskIntervalQuick.addEventListener("click", function (event) {
     var chip = event.target.closest("[data-interval]");
     if (!chip) return;
     el.taskInterval.value = chip.getAttribute("data-interval");
+    syncRemindBeforeOptions();
     schedulePreview();
   });
 
