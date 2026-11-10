@@ -197,6 +197,12 @@ public class ReminderScanner {
             return false;
         }
 
+        // 同一个窗口只发一次：先查再插，别每轮扫描都去撞一次唯一键
+        String dedup = "task:" + row.getId() + ":period:" + periodStart + ":before";
+        if (notificationMapper.countByDedup(row.getUserId(), dedup) > 0) {
+            return false;
+        }
+
         notificationMapper.insertIgnore(Notification.builder()
                 .userId(row.getUserId())
                 .taskId(row.getId())
@@ -204,7 +210,7 @@ public class ReminderScanner {
                 .title("任务提醒")
                 .content("任务「" + row.getTitle() + "」本期还有 "
                         + formatLeft(nextReset, now) + " 到期，别忘了做")
-                .dedupKey("task:" + row.getId() + ":period:" + periodStart + ":before")
+                .dedupKey(dedup)
                 .readAt(null)
                 .createdAt(now)
                 .build());

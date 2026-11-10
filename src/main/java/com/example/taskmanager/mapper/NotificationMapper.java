@@ -37,6 +37,9 @@ public interface NotificationMapper {
     /** 未读数，走 idx_user_unread */
     int countUnread(@Param("userId") Long userId);
 
+    /** 按去重键查是否已经发过，扫描用它跳过重复写入 */
+    int countByDedup(@Param("userId") Long userId, @Param("dedupKey") String dedupKey);
+
     /** 按 ID 查自己的通知，不存在或不属于自己返回 null */
     Notification selectById(@Param("id") Long id, @Param("userId") Long userId);
 

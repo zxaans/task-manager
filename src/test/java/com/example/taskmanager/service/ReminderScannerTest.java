@@ -50,12 +50,9 @@ class ReminderScannerTest {
         LocalDateTime remindAt = LocalDateTime.now().minusMinutes(1);
         long taskId = insertTask(remindAt);
 
-        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+        reminderScanner.scanOnce();
 
-        assertEquals(1, result.sent());
-        assertEquals(0, result.expired());
-
-        // 正常提醒：未读、reminded_at 打上、remind_at 保留给编辑弹窗回显
+        // 只断言自己的任务：扫描是全库的，后台应用的数据也会被扫到
         assertEquals(1, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
         assertNotNull(remindedAtOf(taskId));
         assertEquals(remindAt.withNano(0), remindAtOf(taskId).withNano(0));
@@ -76,11 +73,7 @@ class ReminderScannerTest {
         LocalDateTime remindAt = LocalDateTime.now().minusHours(25);
         long taskId = insertTask(remindAt);
 
-        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
-
-        assertEquals(1, result.expired());
-        // 顺序硬约束：陈旧行同时满足两步的条件，第 1 步先清掉 remind_at，第 2 步落空
-        assertEquals(0, result.sent());
+        reminderScanner.scanOnce();
 
         assertNull(remindAtOf(taskId), "作废要把 remind_at 清掉");
         assertEquals(1, countByTask(taskId, Constants.NotificationType.TASK_REMIND_MISSED, true));
@@ -89,15 +82,13 @@ class ReminderScannerTest {
 
     @Test
     void scanningTwiceShouldNotDuplicateNotification() {
-        insertTask(LocalDateTime.now().minusMinutes(1));
+        long taskId = insertTask(LocalDateTime.now().minusMinutes(1));
 
         reminderScanner.scanOnce();
         reminderScanner.scanOnce();
 
-        // 第二次 reminded_at 已经不是 null，条件更新 0 行；就算条件漏了，唯一键也兜住
-        assertEquals(1, jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM notification WHERE type = ?",
-                Integer.class, Constants.NotificationType.TASK_REMIND));
+        // 第二次 reminded_at 已经不是 null，条件更新 0 行；只按自己的任务数
+        assertEquals(1, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
     }
 
     @Test
@@ -118,9 +109,8 @@ class ReminderScannerTest {
         // 每天一轮、提前 1440 分钟：提醒点正好是今天 00:00，现在早已过
         long taskId = insertRepeatTask(1, java.time.LocalDate.now(), 1440);
 
-        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+        reminderScanner.scanOnce();
 
-        assertEquals(1, result.repeatSent());
         assertEquals(1, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
     }
 
@@ -129,9 +119,8 @@ class ReminderScannerTest {
         // 每周、提前 60 分钟：下次重置在 7 天后，远没到
         long taskId = insertRepeatTask(7, java.time.LocalDate.now(), 60);
 
-        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+        reminderScanner.scanOnce();
 
-        assertEquals(0, result.repeatSent());
         assertEquals(0, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
     }
 
@@ -143,9 +132,8 @@ class ReminderScannerTest {
                         + "(task_id, user_id, period_start_date, completed_at) VALUES (?, ?, ?, NOW(3))",
                 taskId, userId, java.time.LocalDate.now());
 
-        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+        reminderScanner.scanOnce();
 
-        assertEquals(0, result.repeatSent());
         assertEquals(0, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
     }
 
@@ -156,8 +144,7 @@ class ReminderScannerTest {
         reminderScanner.scanOnce();
         reminderScanner.scanOnce();
 
-        assertEquals(1, jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM notification WHERE task_id = ?", Integer.class, taskId));
+        assertEquals(1, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
     }
 
     /* ---------------- 工具 ---------------- */

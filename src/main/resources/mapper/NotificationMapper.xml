@@ -52,6 +52,13 @@
           AND read_at IS NULL
     </select>
 
+    <select id="countByDedup" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM notification
+        WHERE user_id = #{userId}
+          AND dedup_key = #{dedupKey}
+    </select>
+
     <select id="selectById" resultMap="NotificationResultMap">
         SELECT
         <include refid="Base_Column_List"/>
