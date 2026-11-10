@@ -121,10 +121,11 @@ task:
     doing: 1                                      # 进行中状态码
     done: 2                                       # 已完成状态码
 
-# 登录失败限流（按用户名计数，计数存 Redis）
+# 登录失败限流（按用户名 + 来源 IP 两个维度计数，计数存 Redis）
 auth:
   login:
-    max-attempts: 5        # 连续失败几次后锁定
+    max-attempts: 5        # 同一用户名连续失败几次后锁定
+    ip-max-attempts: 20    # 同一来源 IP 连续失败几次后锁定；NAT 后面人多，阈值要大一些
     lock-minutes: 15       # 锁定时长；每次失败都会续期
 
 # JWT 配置

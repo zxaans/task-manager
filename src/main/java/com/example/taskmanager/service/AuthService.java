@@ -18,11 +18,12 @@ public interface AuthService {
     /**
      * 用户名密码登录
      *
-     * @param request 登录请求（已通过 @Valid 校验）
+     * @param request  登录请求（已通过 @Valid 校验）
+     * @param clientIp 客户端 IP，用于按来源限流；取不到时传 null，只按用户名限流
      * @return access token 与展示信息，外加一枚新的 refresh 原串
      * @throws com.example.taskmanager.exception.BusinessException 用户名或密码错误、账号禁用
      */
-    AuthSession login(LoginRequest request);
+    AuthSession login(LoginRequest request, String clientIp);
 
     /**
      * 注册并直接登录

@@ -55,8 +55,9 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(summary = "登录", description = "校验用户名密码，返回 JWT，并种 refresh Cookie")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request,
+                                       HttpServletRequest httpRequest,
                                        HttpServletResponse response) {
-        AuthSession session = authService.login(request);
+        AuthSession session = authService.login(request, clientIp(httpRequest));
         refreshTokenCookie.write(response, session.refreshToken());
         return Result.success(session.response());
     }
@@ -149,5 +150,16 @@ public class AuthController {
                 jti, ttlSeconds == null ? 0 : ttlSeconds);
         refreshTokenCookie.clear(response);
         return Result.success();
+    }
+
+    /**
+     * 取客户端 IP 用于登录限流
+     *
+     * 只认 remoteAddr，故意不读 X-Forwarded-For：请求头可以被客户端随意伪造，
+     * 读了等于让攻击者每次换一个"IP"绕过限流。
+     * 将来真上反向代理，要在确认代理会覆盖该头之后，改成只信任代理追加的最后一跳。
+     */
+    private String clientIp(HttpServletRequest request) {
+        return request.getRemoteAddr();
     }
 }

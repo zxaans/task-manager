@@ -30,9 +30,10 @@ public class TestTokenBlacklistConfig {
     /** 登录限流的内存替身，测试不依赖本机 Redis */
     @Bean
     @Primary
-    public LoginAttemptService inMemoryLoginAttemptService(
-            @Value("${auth.login.max-attempts:5}") int maxAttempts) {
-        return new InMemoryLoginAttemptService(maxAttempts);
+    public InMemoryLoginAttemptService inMemoryLoginAttemptService(
+            @Value("${auth.login.max-attempts:5}") int maxAttempts,
+            @Value("${auth.login.ip-max-attempts:20}") int ipMaxAttempts) {
+        return new InMemoryLoginAttemptService(maxAttempts, ipMaxAttempts);
     }
 
     /** refresh 宽限缓存的内存替身，TTL 跟生产配置走 */

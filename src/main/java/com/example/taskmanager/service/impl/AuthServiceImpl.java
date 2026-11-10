@@ -57,10 +57,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public AuthSession login(LoginRequest request) {
+    public AuthSession login(LoginRequest request, String clientIp) {
         // 限流放在最前面：已经被锁的用户名连 BCrypt 都不用算，省 CPU 也省数据库
-        if (loginAttemptService.isBlocked(request.getUsername())) {
-            log.warn("登录失败，尝试次数过多: username={}", request.getUsername());
+        if (loginAttemptService.isBlocked(request.getUsername(), clientIp)) {
+            log.warn("登录失败，尝试次数过多: username={}, ip={}", request.getUsername(), clientIp);
             throw new BusinessException(Constants.ErrorCode.LOGIN_RATE_LIMITED,
                     "登录失败次数过多，请稍后再试");
         }
@@ -70,13 +70,13 @@ public class AuthServiceImpl implements AuthService {
         // 统一提示"用户名或密码错误"：区分两者等于免费给攻击者做用户名枚举
         if (user == null) {
             passwordEncoder.matches(request.getPassword(), DUMMY_HASH);
-            loginAttemptService.recordFailure(request.getUsername());
+            loginAttemptService.recordFailure(request.getUsername(), clientIp);
             log.warn("登录失败，用户不存在: username={}", request.getUsername());
             throw new BusinessException(Constants.ErrorCode.LOGIN_FAILED, "用户名或密码错误");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            loginAttemptService.recordFailure(request.getUsername());
+            loginAttemptService.recordFailure(request.getUsername(), clientIp);
             log.warn("登录失败，密码错误: userId={}", user.getId());
             throw new BusinessException(Constants.ErrorCode.LOGIN_FAILED, "用户名或密码错误");
         }

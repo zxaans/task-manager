@@ -1,6 +1,7 @@
 package com.example.taskmanager.controller;
 
 import com.example.taskmanager.service.LoginAttemptService;
+import com.example.taskmanager.support.InMemoryLoginAttemptService;
 import com.example.taskmanager.support.TestTokenBlacklistConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,8 +41,9 @@ class LoginRateLimitTest {
 
     @BeforeEach
     void resetCounters() {
-        loginAttemptService.clear(PROBE);
-        loginAttemptService.clear("admin");
+        // MockMvc 的 remoteAddr 固定是 127.0.0.1，IP 计数会跨用例累积，
+        // 不清的话跑第二遍整个类就会被 IP 维度锁住
+        ((InMemoryLoginAttemptService) loginAttemptService).resetAll();
     }
 
     @Test
