@@ -159,6 +159,54 @@ class AuthControllerTest {
     }
 
     /**
+     * 昵称跟编辑资料共用同一套白名单：注册时就不该放行空格和尖括号
+     */
+    @Test
+    void registerWithInvalidNicknameShouldFailValidation() throws Exception {
+        String username = "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+
+        for (String nickname : new String[]{"阿 鱼", "<script>", "鱼鱼🐋"}) {
+            mockMvc.perform(post("/auth/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"" + username + "\",\"password\":\"abc12345\","
+                                    + "\"nickname\":\"" + nickname + "\"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+        }
+    }
+
+    /**
+     * 昵称长度按码点 2-20：一个汉字算 1，一个 emoji 也只算 1（但 emoji 已经被字符集拦了）
+     */
+    @Test
+    void registerWithOneCodePointNicknameShouldFail() throws Exception {
+        String username = "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"abc12345\","
+                                + "\"nickname\":\"鱼\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    /**
+     * 合规昵称正常落库
+     */
+    @Test
+    void registerWithValidNicknameShouldSucceed() throws Exception {
+        String username = "u" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+
+        mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"abc12345\","
+                                + "\"nickname\":\"阿鱼\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.nickname").value("阿鱼"));
+    }
+
+    /**
      * /auth/me 只返回展示字段，密码哈希不能出现在响应里
      */
     @Test

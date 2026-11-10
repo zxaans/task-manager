@@ -108,11 +108,26 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(Constants.ErrorCode.USERNAME_TAKEN, "用户名已被占用");
         }
 
+        // 昵称字符集由 DTO 的 @Pattern 挡住，长度得按码点自己数（@Size 数的是 UTF-16）
+        String nickname = StringUtils.hasText(request.getNickname())
+                ? request.getNickname().trim() : username;
+        if (StringUtils.hasText(request.getNickname())) {
+            int codePoints = nickname.codePointCount(0, nickname.length());
+            if (codePoints < Constants.Nickname.MIN_CODE_POINTS
+                    || codePoints > Constants.Nickname.MAX_CODE_POINTS) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                        "昵称长度必须是 " + Constants.Nickname.MIN_CODE_POINTS
+                                + "-" + Constants.Nickname.MAX_CODE_POINTS + " 个字");
+            }
+        }
+        // 默认昵称直接取用户名，可能超过 20 码点：那是系统给的，不算用户主动设置，
+        // 不在这条规则里拦；用户想改的时候才会被 2-20 挡住
+
         SysUser user = SysUser.builder()
                 .username(username)
                 // 只存哈希，BCrypt 自带随机盐；日志和响应里都不出现明文
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .nickname(StringUtils.hasText(request.getNickname()) ? request.getNickname().trim() : username)
+                .nickname(nickname)
                 .status(Constants.UserStatus.ENABLED)
                 .build();
 

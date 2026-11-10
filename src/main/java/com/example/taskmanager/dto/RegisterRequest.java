@@ -1,5 +1,6 @@
 package com.example.taskmanager.dto;
 
+import com.example.taskmanager.constant.Constants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -27,7 +28,15 @@ public class RegisterRequest {
     @Schema(description = "登录密码，6-64 位", example = "abc12345")
     private String password;
 
-    @Size(max = 50, message = "昵称长度不能超过 50")
-    @Schema(description = "昵称，不填则默认与用户名相同", example = "张三")
+    /**
+     * 昵称：不填就默认用用户名
+     *
+     * 字符集和「编辑资料」共用同一套白名单，否则注册能塞进来的字符
+     * 之后用编辑接口反而改不掉，规则自己打自己。
+     * 长度按码点 2-20 在 Service 判：@Size 数的是 UTF-16，emoji 会被算成 2。
+     */
+    @Pattern(regexp = Constants.Nickname.ALLOWED_PATTERN,
+            message = "昵称只能用汉字、字母、数字、下划线或短横线")
+    @Schema(description = "昵称，2-20 个字，只能用汉字/字母/数字/下划线/短横线", example = "阿鱼")
     private String nickname;
 }
