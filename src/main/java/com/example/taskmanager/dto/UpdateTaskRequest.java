@@ -1,5 +1,6 @@
 package com.example.taskmanager.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -27,4 +28,12 @@ public class UpdateTaskRequest {
     @Min(value = 0, message = "优先级必须在 0-2 之间")
     @Max(value = 2, message = "优先级必须在 0-2 之间")
     private Integer priority;
+
+    /**
+     * 高优先级降成低/中时要带登录密码（跟删除高优先级任务同一把锁）。
+     * 其他情况传了也不会被读取。
+     */
+    @Size(max = 64, message = "密码长度不能超过 64 位")
+    @Schema(description = "登录密码，仅在高优先级降级时必填")
+    private String password;
 }

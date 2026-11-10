@@ -24,7 +24,8 @@
     totalPages: 0,
     tasks: new Map(),
     me: TaskApi.getUser() || null,
-    pendingDelete: null
+    pendingDelete: null,
+    editingPriority: null
   };
 
   var taskRequestId = 0;
@@ -82,6 +83,9 @@
     taskSubmit: $("taskSubmit"),
     taskAlert: $("taskAlert"),
     taskAlertText: $("taskAlertText"),
+    taskPasswordField: $("taskPasswordField"),
+    taskPassword: $("taskPassword"),
+    taskPasswordError: $("taskPasswordError"),
 
     confirmModal: $("confirmModal"),
     confirmMessage: $("confirmMessage"),
@@ -433,6 +437,11 @@
     }
     if (id === "passwordModal") resetPasswordModal();
     if (id === "accountModal") resetAccountModal();
+    if (id === "taskModal") {
+      state.editingPriority = null;
+      el.taskPassword.value = "";
+      setTaskError("taskPasswordField", "taskPasswordError", "");
+    }
     if (lastFocused && typeof lastFocused.focus === "function") {
       lastFocused.focus();
     }
@@ -451,11 +460,32 @@
     el.descCount.textContent = el.taskDesc.value.length;
   }
 
+  /**
+   * 这次保存会不会把高优先级降下来
+   * 只有「原优先级是高」且「新选的不是高」才算，新建任务永远不需要
+   */
+  function needsDowngradePassword() {
+    var checked = document.querySelector('input[name="priority"]:checked');
+    var next = checked ? Number(checked.value) : PRIORITY_MEDIUM;
+    return state.editingPriority === PRIORITY_HIGH && next !== PRIORITY_HIGH;
+  }
+
+  function syncDowngradeField() {
+    var show = needsDowngradePassword();
+    el.taskPasswordField.hidden = !show;
+    if (!show) {
+      el.taskPassword.value = "";
+      setTaskError("taskPasswordField", "taskPasswordError", "");
+    }
+  }
+
   function openTaskModal(task) {
     el.taskForm.reset();
     el.taskAlert.hidden = true;
     setTaskError("taskTitleField", "taskTitleError", "");
     setTaskError("taskDescField", "taskDescError", "");
+    setTaskError("taskPasswordField", "taskPasswordError", "");
+    el.taskPassword.value = "";
 
     if (task) {
       el.taskModalTitle.textContent = "编辑任务";
@@ -465,6 +495,7 @@
       el.taskTitle.value = task.title || "";
       el.taskDesc.value = task.description || "";
       var priority = Number(task.priority === null || task.priority === undefined ? 1 : task.priority);
+      state.editingPriority = priority;
       var radio = document.querySelector('input[name="priority"][value="' + priority + '"]');
       if (radio) radio.checked = true;
     } else {
@@ -472,9 +503,11 @@
       el.taskModalSubtitle.textContent = "写清楚要做什么，之后就不用再想。";
       el.taskSubmit.textContent = "创建任务";
       el.taskId.value = "";
+      state.editingPriority = null;
       document.querySelector('input[name="priority"][value="1"]').checked = true;
     }
 
+    syncDowngradeField();
     updateDescCount();
     openModal("taskModal");
   }
@@ -517,6 +550,8 @@
     var priority = checked ? Number(checked.value) : 1;
     var id = el.taskId.value ? Number(el.taskId.value) : null;
     var valid = true;
+    var downgrade = needsDowngradePassword();
+    var password = downgrade ? el.taskPassword.value : null;
 
     if (!title) {
       setTaskError("taskTitleField", "taskTitleError", "请输入任务标题");
@@ -535,6 +570,13 @@
       setTaskError("taskDescField", "taskDescError", "");
     }
 
+    if (downgrade && !password) {
+      setTaskError("taskPasswordField", "taskPasswordError", "请输入登录密码");
+      valid = false;
+    } else {
+      setTaskError("taskPasswordField", "taskPasswordError", "");
+    }
+
     if (!valid) return;
 
     var originalLabel = el.taskSubmit.textContent;
@@ -543,7 +585,9 @@
 
     try {
       if (id) {
-        await TaskApi.tasks.update(id, { title: title, description: description, priority: priority });
+        var body = { title: title, description: description, priority: priority };
+        if (downgrade) body.password = password;
+        await TaskApi.tasks.update(id, body);
         TaskApi.toast("任务已更新", "success");
       } else {
         await TaskApi.tasks.create({ title: title, description: description, priority: priority });
@@ -573,6 +617,11 @@
   });
 
   el.taskDesc.addEventListener("input", updateDescCount);
+
+  // 改优先级时顺手决定要不要露密码框（只有高降级才露）
+  document.querySelectorAll('input[name="priority"]').forEach(function (radio) {
+    radio.addEventListener("change", syncDowngradeField);
+  });
 
   el.confirmDeleteBtn.addEventListener("click", async function () {
     var task = state.pendingDelete;

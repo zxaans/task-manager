@@ -117,13 +117,15 @@ public class TaskServiceImpl implements TaskService {
      *   1. 任务必须存在且属于当前用户
      *   2. 状态若变更，需校验状态流转合法性
      *   3. 仅更新非空字段（动态 SQL）
+     *   4. 高优先级降级要验登录密码：解除一道保护，本身得确认
      * 
      * @param userId 当前登录用户ID
      * @param task 任务实体（必须包含 id）
+     * @param password 登录密码，仅在高优先级降级时读取
      * @return 更新后的任务实体
      */
     @Override
-    public Task update(Long userId, Task task) {
+    public Task update(Long userId, Task task, String password) {
         // 1. 参数校验
         validateUserId(userId);
         if (task == null || task.getId() == null) {
@@ -134,12 +136,20 @@ public class TaskServiceImpl implements TaskService {
         // 2. 校验任务存在且属于当前用户
         Task exist = getById(userId, task.getId());
 
-        // 3. 状态变更校验
+        // 3. 高优先级降成低/中要验密码，跟删除高优先级任务是同一把锁。
+        //    往上升、低中互改、不动优先级（null）都不需要。
+        if (task.getPriority() != null
+                && task.getPriority() != Constants.TaskPriority.HIGH
+                && Integer.valueOf(Constants.TaskPriority.HIGH).equals(exist.getPriority())) {
+            userPasswordVerifier.verify(userId, password);
+        }
+
+        // 4. 状态变更校验
         if (task.getStatus() != null && !task.getStatus().equals(exist.getStatus())) {
             validateStatusTransition(exist.getStatus(), task.getStatus());
         }
 
-        // 4. 执行更新（userId 仅用于 WHERE，XML 不会更新它）
+        // 5. 执行更新（userId 仅用于 WHERE，XML 不会更新它）
         task.setUserId(userId);
         int rows = taskMapper.updateById(task);
         if (rows != 1) {
@@ -147,7 +157,7 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "更新任务失败");
         }
 
-        // 5. 查询最新数据返回
+        // 6. 查询最新数据返回
         Task updated = taskMapper.selectById(task.getId(), userId);
         log.info("更新任务成功: id={}, userId={}", task.getId(), userId);
         return updated;

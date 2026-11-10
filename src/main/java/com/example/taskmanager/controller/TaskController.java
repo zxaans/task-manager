@@ -101,7 +101,7 @@ public class TaskController {
      * @return 更新后的任务
      */
     @PutMapping("/{id}")
-    @Operation(summary = "更新任务", description = "更新任务信息，仅更新非空字段，只能改自己的任务")
+    @Operation(summary = "更新任务", description = "更新任务信息，仅更新非空字段，只能改自己的任务；把高优先级降成低/中要在请求体里带 password")
     public Result<Task> update(
             @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")
@@ -115,7 +115,7 @@ public class TaskController {
                 .status(request.getStatus())
                 .priority(request.getPriority())
                 .build();
-        Task updated = taskService.update(userId, task);
+        Task updated = taskService.update(userId, task, request.getPassword());
         return Result.success(updated);
     }
 
