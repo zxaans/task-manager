@@ -51,6 +51,21 @@ public interface SysUserMapper {
     int updatePassword(@Param("id") Long id, @Param("passwordHash") String passwordHash);
 
     /**
+     * 改资料：昵称和头像一起写
+     *
+     * 缺省的字段由 Service 填成原值再传进来，SQL 只认最终结果，
+     * 省掉「哪些列要更新」那一堆动态标签；这行数据也就一个用户自己改。
+     *
+     * @param id       用户ID
+     * @param nickname 最终昵称
+     * @param avatar   最终头像标识，null 表示用昵称首字
+     * @return 影响行数
+     */
+    int updateProfile(@Param("id") Long id,
+                      @Param("nickname") String nickname,
+                      @Param("avatar") String avatar);
+
+    /**
      * 删除用户（注销账号）
      * 调用方负责先删掉该用户名下的任务，这里只管账号本身
      *

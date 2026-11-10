@@ -46,6 +46,8 @@
     var merged = {
       username: profile.username || current.username || "",
       nickname: profile.nickname || current.nickname || "",
+      // 头像可能是 null（回退昵称首字），null 也要照实存下来，别退回旧值
+      avatar: profile.avatar || null,
       expiresAt: current.expiresAt || null
     };
     localStorage.setItem(USER_KEY, JSON.stringify(merged));
@@ -251,6 +253,10 @@
     },
     logout: function () {
       return request("/auth/logout", { method: "POST" });
+    },
+    // 改昵称/头像：只传要改的字段，头像要清空就传 clearAvatar=true
+    updateProfile: function (body) {
+      return request("/auth/profile", { method: "PUT", body: body });
     },
     // 改密码成功会返回新 token（旧 token 的版本号已经被顶掉），调用方记得 saveSession
     changePassword: function (body) {

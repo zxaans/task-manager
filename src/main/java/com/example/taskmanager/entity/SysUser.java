@@ -41,6 +41,13 @@ public class SysUser {
     private String nickname;
 
     /**
+     * 预设头像标识（whale-1 … whale-6），null 表示前端回退到昵称首字
+     * 只存标识不存 URL：图片本体在静态资源里，用户上传是独立的一期
+     */
+    @TableField("avatar")
+    private String avatar;
+
+    /**
      * 状态：0=禁用，1=启用
      * 取值见 Constants.UserStatus
      */

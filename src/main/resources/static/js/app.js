@@ -71,6 +71,7 @@
     menuUsername: $("menuUsername"),
     logoutBtn: $("logoutBtn"),
     refreshProfileBtn: $("refreshProfileBtn"),
+    editProfileBtn: $("editProfileBtn"),
 
     taskModal: $("taskModal"),
     taskModalTitle: $("taskModalTitle"),
@@ -99,6 +100,14 @@
     changePasswordBtn: $("changePasswordBtn"),
     deleteAccountBtn: $("deleteAccountBtn"),
 
+    profileModal: $("profileModal"),
+    profileForm: $("profileForm"),
+    profileSubmit: $("profileSubmit"),
+    profileNickname: $("profileNickname"),
+    profileAvatarOptions: $("profileAvatarOptions"),
+    profileAlert: $("profileAlert"),
+    profileAlertText: $("profileAlertText"),
+
     passwordModal: $("passwordModal"),
     passwordForm: $("passwordForm"),
     passwordSubmit: $("passwordSubmit"),
@@ -124,6 +133,37 @@
 
   /* ================= 渲染 ================= */
 
+  /* ---------------- 预设头像 ---------------- */
+
+  // 后端只认这 6 个标识，认不出的值会被拒；这里只负责把标识画成图
+  var AVATAR_PRESETS = [
+    { id: "whale-1", glyph: "🐋", name: "深海鲸" },
+    { id: "whale-2", glyph: "🐳", name: "喷水鲸" },
+    { id: "whale-3", glyph: "🐬", name: "海豚" },
+    { id: "whale-4", glyph: "🐟", name: "小鱼" },
+    { id: "whale-5", glyph: "🐡", name: "河豚" },
+    { id: "whale-6", glyph: "🐙", name: "章鱼" }
+  ];
+
+  var NICKNAME_PATTERN = null;
+  try {
+    NICKNAME_PATTERN = new RegExp("^[\\p{IsHan}A-Za-z0-9_-]+$", "u");
+  } catch (e) {
+    // 老浏览器不认 Unicode 属性转义，退回只查长度的本地校验，服务端照样兜底
+    NICKNAME_PATTERN = new RegExp("^\\S{2,20}$");
+  }
+
+  function avatarGlyph(id) {
+    for (var i = 0; i < AVATAR_PRESETS.length; i++) {
+      if (AVATAR_PRESETS[i].id === id) return AVATAR_PRESETS[i].glyph;
+    }
+    return "";
+  }
+
+  function nicknameInitial(nickname) {
+    return Array.from(nickname || "")[0] || "·";
+  }
+
   function renderUser(user) {
     if (!user) return;
     state.me = user;
@@ -134,7 +174,7 @@
     el.userUsername.textContent = username;
     el.menuNickname.textContent = nickname;
     el.menuUsername.textContent = username;
-    el.userAvatar.textContent = Array.from(nickname)[0] || "·";
+    el.userAvatar.textContent = avatarGlyph(user.avatar) || nicknameInitial(nickname);
     document.title = nickname + " · TaskFlow";
     renderGreeting();
   }
@@ -924,6 +964,118 @@
     });
   });
 
+  /* ---------- 编辑资料 ---------- */
+
+  // 当前选中的头像：预设标识，或 "none"（用昵称首字）
+  var pickedAvatar = "none";
+
+  function buildAvatarOptions() {
+    var html = AVATAR_PRESETS.map(function (preset) {
+      return (
+        '<button class="avatar-option" type="button" role="radio" aria-checked="false"' +
+        ' data-avatar="' + preset.id + '" title="' + preset.name + '">' + preset.glyph + "</button>"
+      );
+    }).join("");
+    html +=
+      '<button class="avatar-option avatar-option-text" type="button" role="radio" aria-checked="false"' +
+      ' data-avatar="none" title="用昵称首字">字</button>';
+    el.profileAvatarOptions.innerHTML = html;
+  }
+
+  function selectAvatar(id) {
+    pickedAvatar = id;
+    Array.prototype.forEach.call(
+      el.profileAvatarOptions.querySelectorAll(".avatar-option"),
+      function (btn) {
+        var on = btn.getAttribute("data-avatar") === id;
+        btn.classList.toggle("is-selected", on);
+        btn.setAttribute("aria-checked", on ? "true" : "false");
+      }
+    );
+    // 「首字」那格直接显示昵称的第一个字，省得猜
+    var noneBtn = el.profileAvatarOptions.querySelector('[data-avatar="none"]');
+    if (noneBtn) noneBtn.textContent = nicknameInitial(el.profileNickname.value.trim());
+  }
+
+  function openProfileModal() {
+    var me = state.me || {};
+    el.profileForm.reset();
+    el.profileAlert.hidden = true;
+    el.profileAlertText.textContent = "";
+    setTaskError("profileNicknameField", "profileNicknameError", "");
+    el.profileSubmit.disabled = false;
+    el.profileSubmit.textContent = "保存资料";
+    el.profileNickname.value = me.nickname || me.username || "";
+    selectAvatar(me.avatar || "none");
+    openModal("profileModal");
+  }
+
+  el.profileAvatarOptions.addEventListener("click", function (event) {
+    var btn = event.target.closest(".avatar-option");
+    if (!btn) return;
+    selectAvatar(btn.getAttribute("data-avatar"));
+  });
+
+  // 昵称还在打字时，「首字」那格跟着变
+  el.profileNickname.addEventListener("input", function () {
+    if (pickedAvatar === "none") selectAvatar("none");
+  });
+
+  el.profileForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    el.profileAlert.hidden = true;
+
+    var me = state.me || {};
+    var nickname = el.profileNickname.value.trim();
+    var codePoints = Array.from(nickname).length;
+    var valid = true;
+
+    if (!nickname) {
+      setTaskError("profileNicknameField", "profileNicknameError", "请输入昵称");
+      valid = false;
+    } else if (codePoints < 2 || codePoints > 20) {
+      setTaskError("profileNicknameField", "profileNicknameError", "昵称要在 2-20 个字之间");
+      valid = false;
+    } else if (!NICKNAME_PATTERN.test(nickname)) {
+      setTaskError("profileNicknameField", "profileNicknameError", "只能用汉字、字母、数字、下划线或短横线");
+      valid = false;
+    } else {
+      setTaskError("profileNicknameField", "profileNicknameError", "");
+    }
+
+    if (!valid) return;
+
+    // 只把真的变了的字段发出去：后端把"没传"当成"不改"
+    var body = {};
+    if (nickname !== (me.nickname || "")) body.nickname = nickname;
+    if (pickedAvatar === "none") {
+      if (me.avatar) body.clearAvatar = true;
+    } else if (pickedAvatar !== me.avatar) {
+      body.avatar = pickedAvatar;
+    }
+
+    if (!Object.keys(body).length) {
+      el.profileAlert.hidden = false;
+      el.profileAlertText.textContent = "没有改动，直接关掉就行";
+      return;
+    }
+
+    el.profileSubmit.disabled = true;
+    el.profileSubmit.textContent = "保存中…";
+    try {
+      var profile = await TaskApi.auth.updateProfile(body);
+      renderUser(TaskApi.updateUser(profile));
+      closeModal("profileModal");
+      TaskApi.toast("资料已更新", "success");
+    } catch (err) {
+      el.profileAlert.hidden = false;
+      el.profileAlertText.textContent = err.message || "保存失败，请稍后再试";
+    } finally {
+      el.profileSubmit.disabled = false;
+      el.profileSubmit.textContent = "保存资料";
+    }
+  });
+
   /* ---------- 用户菜单 ---------- */
 
   function setMenu(open) {
@@ -949,6 +1101,11 @@
 
   document.addEventListener("click", function (event) {
     if (!el.userMenu.contains(event.target)) setMenu(false);
+  });
+
+  el.editProfileBtn.addEventListener("click", function () {
+    setMenu(false);
+    openProfileModal();
   });
 
   el.refreshProfileBtn.addEventListener("click", async function () {
@@ -1016,6 +1173,7 @@
 
   /* ================= 启动 ================= */
 
+  buildAvatarOptions();
   renderToday();
   if (state.me) renderUser(state.me);
 

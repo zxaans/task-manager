@@ -26,4 +26,7 @@ public class UserProfileResponse {
 
     @Schema(description = "昵称", example = "管理员")
     private String nickname;
+
+    @Schema(description = "预设头像标识 whale-1 … whale-6，null 表示用昵称首字", example = "whale-1")
+    private String avatar;
 }

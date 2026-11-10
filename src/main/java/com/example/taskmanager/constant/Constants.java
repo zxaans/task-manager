@@ -131,6 +131,49 @@ public class Constants {
     }
 
     /**
+     * 预设头像
+     * 只允许挑这几个标识，不接受任意字符串：前端按标识画图，
+     * 放开就等于允许用户塞进来一段前端解释不了的东西。
+     */
+    public static class UserAvatar {
+        public static final String WHALE_1 = "whale-1";
+        public static final String WHALE_2 = "whale-2";
+        public static final String WHALE_3 = "whale-3";
+        public static final String WHALE_4 = "whale-4";
+        public static final String WHALE_5 = "whale-5";
+        public static final String WHALE_6 = "whale-6";
+
+        private static final java.util.Set<String> PRESETS = java.util.Set.of(
+                WHALE_1, WHALE_2, WHALE_3, WHALE_4, WHALE_5, WHALE_6);
+
+        /**
+         * 校验是不是预设头像
+         *
+         * @param avatar 头像标识
+         * @return true=是预设之一
+         */
+        public static boolean isValid(String avatar) {
+            return avatar != null && PRESETS.contains(avatar);
+        }
+    }
+
+    /**
+     * 昵称规则
+     * 长度按 Unicode 码点算，不按 UTF-16 长度：一个 emoji 是 2 个 char 但只有 1 个字，
+     * 用 String#length 会把「🐋🐋」算成 4 个字，白名单虽然拦得住，规则本身也别留坑。
+     */
+    public static class Nickname {
+        public static final int MIN_CODE_POINTS = 2;
+        public static final int MAX_CODE_POINTS = 20;
+
+        /**
+         * 白名单：汉字、字母、数字、下划线、短横线
+         * 刻意不放空格和标点，省得后面为「昵称里能不能有空格」再吵一轮
+         */
+        public static final String ALLOWED_PATTERN = "^[\\p{IsHan}A-Za-z0-9_-]+$";
+    }
+
+    /**
      * 分页默认参数
      */
     public static class Page {

@@ -6,6 +6,7 @@ import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.UpdateProfileRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.entity.SysUser;
 import com.example.taskmanager.exception.BusinessException;
@@ -150,6 +151,76 @@ public class AuthServiceImpl implements AuthService {
                 .id(user.getId())
                 .username(user.getUsername())
                 .nickname(user.getNickname())
+                .avatar(user.getAvatar())
+                .build();
+    }
+
+    /**
+     * 编辑资料
+     *
+     * 缺省字段一律填原值再落库：这样只有一条 UPDATE，不会出现
+     * "昵称存进去了、头像那半截失败了"的中间态。
+     * 校验顺序按"先拒掉自相矛盾的请求，再验具体字段"，
+     * 免得同时传错三样时只报一个不相干的错。
+     */
+    @Override
+    @Transactional
+    public UserProfileResponse updateProfile(Long userId, UpdateProfileRequest request) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(Constants.ErrorCode.UNAUTHORIZED, "用户不存在或已被删除");
+        }
+
+        String nickname = request.getNickname();
+        String avatar = request.getAvatar();
+        boolean clearAvatar = Boolean.TRUE.equals(request.getClearAvatar());
+
+        // 1. 一个说换成哪个、一个说清空，同时出现分不清想干什么，两条都不执行
+        if (clearAvatar && avatar != null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "头像要么换成预设，要么清空，不能同时选");
+        }
+
+        // 2. clearAvatar=false 什么也不改，不算有效字段；全空就直说没有可改的内容
+        boolean changeNickname = nickname != null;
+        boolean changeAvatar = clearAvatar || avatar != null;
+        if (!changeNickname && !changeAvatar) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "没有要修改的内容");
+        }
+
+        // 3. 昵称长度按码点算：@Pattern 只管字符集，不管几个字
+        if (changeNickname) {
+            int codePoints = nickname.codePointCount(0, nickname.length());
+            if (codePoints < Constants.Nickname.MIN_CODE_POINTS
+                    || codePoints > Constants.Nickname.MAX_CODE_POINTS) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                        "昵称长度必须是 " + Constants.Nickname.MIN_CODE_POINTS
+                                + "-" + Constants.Nickname.MAX_CODE_POINTS + " 个字");
+            }
+        }
+
+        // 4. 头像只认预设标识，前端认不出的字符串不放进去
+        if (avatar != null && !Constants.UserAvatar.isValid(avatar)) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "头像不在可选范围内");
+        }
+
+        String finalNickname = changeNickname ? nickname : user.getNickname();
+        String finalAvatar = clearAvatar ? null : (avatar != null ? avatar : user.getAvatar());
+
+        int rows = sysUserMapper.updateProfile(userId, finalNickname, finalAvatar);
+        if (rows != 1) {
+            log.error("修改资料失败，影响行数异常: userId={}, rows={}", userId, rows);
+            throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "修改资料失败");
+        }
+
+        log.info("修改资料成功: userId={}, nicknameChanged={}, avatar={}",
+                userId, changeNickname, finalAvatar);
+
+        return UserProfileResponse.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .nickname(finalNickname)
+                .avatar(finalAvatar)
                 .build();
     }
 

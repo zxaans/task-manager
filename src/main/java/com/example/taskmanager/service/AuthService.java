@@ -4,6 +4,7 @@ import com.example.taskmanager.dto.AuthSession;
 import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.UpdateProfileRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 
 /**
@@ -71,6 +72,19 @@ public interface AuthService {
      * @throws com.example.taskmanager.exception.BusinessException 旧密码错误、新旧密码相同
      */
     AuthSession changePassword(Long userId, ChangePasswordRequest request);
+
+    /**
+     * 编辑资料：昵称和预设头像
+     *
+     * 部分更新：传了才改，没传保持原样。clearAvatar 和 avatar 互斥，
+     * 两个同时出现或者一个有效字段都没有都按参数错误拒掉。
+     *
+     * @param userId  当前登录用户ID
+     * @param request 昵称、头像、是否清空头像
+     * @return 改完之后的资料
+     * @throws com.example.taskmanager.exception.BusinessException 昵称不合规、头像不在预设里、请求里没有可改的字段
+     */
+    UserProfileResponse updateProfile(Long userId, UpdateProfileRequest request);
 
     /**
      * 注销账号（不可逆）

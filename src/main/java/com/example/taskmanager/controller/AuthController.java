@@ -8,6 +8,7 @@ import com.example.taskmanager.dto.DeleteAccountRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.UpdateProfileRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.exception.RefreshTokenException;
 import com.example.taskmanager.service.AuthService;
@@ -115,6 +116,14 @@ public class AuthController {
         authService.logout(jti, ttlSeconds, refreshTokenCookie.read(request));
         refreshTokenCookie.clear(response);
         return Result.success();
+    }
+
+    @PutMapping("/profile")
+    @Operation(summary = "编辑资料", description = "改昵称和预设头像，字段不传表示不改；头像传 clearAvatar=true 表示回到昵称首字")
+    public Result<UserProfileResponse> updateProfile(
+            @RequestAttribute("userId") Long userId,
+            @Valid @RequestBody UpdateProfileRequest request) {
+        return Result.success(authService.updateProfile(userId, request));
     }
 
     @PutMapping("/password")
