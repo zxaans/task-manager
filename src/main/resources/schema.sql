@@ -1,5 +1,9 @@
 -- 任务管理系统数据库初始化脚本
 -- 执行顺序：1. 创建数据库 -> 2. 创建表 -> 3. 插入测试数据
+--
+-- 注意：本文件只是 V1 之前的历史初始结构，缺 user_id、周期字段、头像、refresh_token 等。
+-- 完整结构 = 本文件 + src/main/resources/db/migration 下 V1 到 V7 按序执行，
+-- 新环境直接照 AGENTS.md 的「怎么跑」走，不要只跑这一个文件。
 
 -- 1. 创建数据库（如不存在）
 CREATE DATABASE IF NOT EXISTS `task_manager` 
