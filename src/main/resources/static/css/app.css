@@ -415,7 +415,7 @@
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 26px;
 }
@@ -502,8 +502,7 @@
   position: relative;
   z-index: 1;
   margin-top: 7px;
-  font-size: 11.5px;
-  color: var(--ink-400);
+  font-size: 11.5px;  color: var(--ink-400);
 }
 
 .stat-todo {
@@ -1240,6 +1239,81 @@
 .pill-muted {
   background: #eef3f9;
   color: var(--ink-400);
+}
+
+/* 已完成卡：一次性 / 循环 的扇形图 */
+.stat-done-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.stat-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: #eef3f9;
+  flex: none;
+}
+
+.stat-ring::after {
+  content: "";
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.stat-ring-value {
+  position: relative;
+  z-index: 1;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-400);
+  font-size: 12px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-item b {
+  color: var(--ink-900);
+  font-variant-numeric: tabular-nums;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dot-oneoff {
+  background: var(--brand-600);
+}
+
+.dot-repeat {
+  background: var(--success);
+}
+
+.legend-rate b {
+  color: var(--ink-900);
 }
 
 /* ==========================================================================

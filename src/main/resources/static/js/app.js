@@ -30,7 +30,9 @@
     editingRepeat: false,
     // 打开弹窗时库里的提醒值：用来判断"用户是清空了还是根本没动"
     remindOriginal: null,
-    notifyOpen: false
+    notifyOpen: false,
+    // 跨零点心跳：统计接口给的最早 nextResetAt，过期就全量重拉
+    heartbeat: null
   };
 
   var taskRequestId = 0;
@@ -50,6 +52,9 @@
     statDoing: $("statDoing"),
     statDone: $("statDone"),
     statRate: $("statRate"),
+    statRing: $("statRing"),
+    legendOneOff: $("legendOneOff"),
+    legendRepeat: $("legendRepeat"),
 
     countAll: $("countAll"),
     countTodo: $("countTodo"),
@@ -424,16 +429,45 @@
     el.listSubtitle.textContent = subtitle;
   }
 
-  function updateSummary(todo, doing, done, total) {
+  function updateSummary(stats) {
+    var todo = Number(stats.todo) || 0;
+    var doing = Number(stats.doing) || 0;
+    var doneTotal = Number(stats.doneTotal) || 0;
+    var oneOffDone = Number(stats.oneOffDone) || 0;
+    var repeatDone = Number(stats.repeatDoneThisPeriod) || 0;
+    var rate = Math.round((Number(stats.completionRate) || 0) * 100);
+    var total = todo + doing + doneTotal;
+
     el.countAll.textContent = total;
     el.countTodo.textContent = todo;
     el.countDoing.textContent = doing;
-    el.countDone.textContent = done;
+    el.countDone.textContent = doneTotal;
 
     el.statTodo.textContent = todo;
     el.statDoing.textContent = doing;
-    el.statDone.textContent = done;
-    el.statRate.textContent = (total ? Math.round((done * 100) / total) : 0) + "%";
+    el.statDone.textContent = doneTotal;
+    el.statRate.textContent = rate + "%";
+    el.legendOneOff.textContent = oneOffDone;
+    el.legendRepeat.textContent = repeatDone;
+
+    // 扇形图只画「已完成」的构成：一次性 vs 循环本期
+    if (doneTotal > 0) {
+      var pct = Math.round((oneOffDone * 100) / doneTotal);
+      el.statRing.style.background =
+        "conic-gradient(var(--brand-600) 0 " + pct + "%, var(--success) " + pct + "% 100%)";
+    } else {
+      el.statRing.style.background = "#eef3f9";
+    }
+
+    var doneCard = document.querySelector(".stat-done");
+    if (doneCard) {
+      var tip = "一次性完成 " + oneOffDone + " 条 / 循环本期完成 " + repeatDone + " 条 / 完成率 " + rate + "%";
+      doneCard.title = tip;
+      doneCard.setAttribute("aria-label", "查看已完成任务：" + tip);
+    }
+
+    // 心跳过期时前端会全量重拉，这里只负责记下来
+    state.heartbeat = stats.nextResetAt || null;
 
     if (total === 0) {
       el.greetingSub.textContent = "还没有任务，先写下第一件要做的事。";
@@ -454,13 +488,7 @@
   async function loadStats() {
     try {
       var stats = await TaskApi.tasks.statistics();
-      var map = { 0: 0, 1: 0, 2: 0 };
-      (stats || []).forEach(function (item) {
-        var status = Number(item.status);
-        if (map[status] !== undefined) map[status] = Number(item.count) || 0;
-      });
-      var total = map[0] + map[1] + map[2];
-      updateSummary(map[0], map[1], map[2], total);
+      updateSummary(stats || {});
       return true;
     } catch (err) {
       if (err.status !== 401) TaskApi.toast(err.message || "统计加载失败", "error");
@@ -1612,14 +1640,12 @@
 
   startNotifyPolling();
 
-  // 跨零点：卡片上记的 nextResetAt 已经过去了，说明窗口翻篇了，重拉当前页
-  // 不本地改卡片，避免前端和服务端算出两套"当前窗口"
+  // 跨零点：统计接口给的心跳过了就全量重拉。
+  // 分桶后「已完成」桶里的任务在待办视图里没有卡片可盯，只能靠这个聚合值。
   window.setInterval(function () {
-    var now = Date.now();
-    var stale = false;
-    state.tasks.forEach(function (task) {
-      if (task.nextResetAt && new Date(task.nextResetAt).getTime() <= now) stale = true;
-    });
-    if (stale) refreshAll(false);
+    if (state.heartbeat && new Date(state.heartbeat).getTime() <= Date.now()) {
+      state.heartbeat = null;
+      refreshAll(false);
+    }
   }, 60 * 1000);
 })();
