@@ -48,6 +48,18 @@ public interface TaskMapper {
     int updateById(Task task);
 
     /**
+     * 关闭循环：把周期两列一起置空
+     *
+     * 为什么不复用 updateById：动态 SQL 的门是"非空才更新"，
+     * 表达不了"这一列改成 NULL"，关循环必须走专用语句。
+     *
+     * @param id     任务ID
+     * @param userId 当前登录用户ID
+     * @return 影响行数
+     */
+    int clearRepeat(@Param("id") Long id, @Param("userId") Long userId);
+
+    /**
      * 根据 ID 与所属用户删除任务
      *
      * @param id     任务ID

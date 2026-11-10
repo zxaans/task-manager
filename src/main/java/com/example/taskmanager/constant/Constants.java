@@ -174,6 +174,22 @@ public class Constants {
     }
 
     /**
+     * 周期任务规则
+     * 窗口 = 锚点 + 区间天数，首尾相接；每天/每周只是 1 天/7 天的特例
+     */
+    public static class Period {
+        public static final int MIN_INTERVAL_DAYS = 1;
+        public static final int MAX_INTERVAL_DAYS = 365;
+
+        /** 锚点允许范围：太早太晚都会让窗口序号算得没有意义 */
+        public static final java.time.LocalDate MIN_ANCHOR = java.time.LocalDate.of(2000, 1, 1);
+        public static final java.time.LocalDate MAX_ANCHOR = java.time.LocalDate.of(2099, 12, 31);
+
+        /** 服务端统一按上海时区算"今天"，和 JDBC 的 serverTimezone 保持一致 */
+        public static final java.time.ZoneId ZONE = java.time.ZoneId.of("Asia/Shanghai");
+    }
+
+    /**
      * 分页默认参数
      */
     public static class Page {

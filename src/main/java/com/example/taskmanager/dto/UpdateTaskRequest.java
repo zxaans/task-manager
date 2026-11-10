@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.time.LocalDate;
+
 /**
  * 更新任务请求
  *
@@ -36,4 +38,22 @@ public class UpdateTaskRequest {
     @Size(max = 64, message = "密码长度不能超过 64 位")
     @Schema(description = "登录密码，仅在高优先级降级时必填")
     private String password;
+
+    /**
+     * 周期窗口天数：和 repeatAnchorDate 必须成对出现，
+     * 只给一个分不清是想改长度还是想改起点，一律 10001
+     */
+    @Min(value = 1, message = "区间天数必须在 1-365 之间")
+    @Max(value = 365, message = "区间天数必须在 1-365 之间")
+    @Schema(description = "周期窗口天数，1=每天 7=每周；要与 repeatAnchorDate 一起传", example = "7")
+    private Integer repeatIntervalDays;
+
+    @Schema(description = "周期起始日，和 repeatIntervalDays 必须成对出现", example = "2026-11-02")
+    private LocalDate repeatAnchorDate;
+
+    /**
+     * 关闭循环。和两个周期字段互斥：一个说关、一个说要设，没法同时满足
+     */
+    @Schema(description = "是否关闭循环；true 表示变回一次性任务，false 等于没传", example = "false")
+    private Boolean clearRepeat;
 }

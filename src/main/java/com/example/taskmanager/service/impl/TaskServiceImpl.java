@@ -4,17 +4,29 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.taskmanager.common.PageResult;
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.dto.PeriodPreview;
+import com.example.taskmanager.dto.TaskView;
 import com.example.taskmanager.entity.Task;
+import com.example.taskmanager.entity.TaskCompletion;
 import com.example.taskmanager.exception.BusinessException;
+import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
 import com.example.taskmanager.service.UserPasswordVerifier;
+import com.example.taskmanager.util.PeriodCalculator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * 任务业务服务实现类
@@ -35,6 +47,9 @@ public class TaskServiceImpl implements TaskService {
     // 依赖注入：Mapper 接口，Spring 自动注入代理对象
     private final TaskMapper taskMapper;
 
+    // 循环任务的完成记录：一个任务每个窗口最多一条
+    private final TaskCompletionMapper taskCompletionMapper;
+
     // 删除已完成任务时要再验一次登录密码
     private final UserPasswordVerifier userPasswordVerifier;
 
@@ -53,17 +68,18 @@ public class TaskServiceImpl implements TaskService {
      * @return 创建后的任务（含自增 ID、时间戳）
      */
     @Override
-    public Task create(Long userId, Task task) {
+    public TaskView create(Long userId, Task task) {
         // 1. 参数校验
         validateUserId(userId);
         validateTaskForCreate(task);
+        validateRepeatForCreate(task);
 
         // 2. 强制归属当前用户：请求体里传的 userId 一律忽略，防止替别人建任务
         task.setUserId(userId);
 
         // 3. 设置默认值
         // 新任务一律从待办开始，客户端传 status 也不认：
-        // 否则可以直接建一条已完成任务，绕过 待办 -> 进行中 -> 已完成 的流转规则
+        // 否则可以直接建一条已完成任务，绕过 待办 -> 进行中 -> 已完成的流转规则
         task.setStatus(Constants.TaskStatus.TODO);
         if (task.getPriority() == null) {
             task.setPriority(1);  // 默认中优先级
@@ -78,8 +94,9 @@ public class TaskServiceImpl implements TaskService {
 
         // 5. 查询完整信息返回（包含数据库生成的 create_time、update_time）
         Task created = taskMapper.selectById(task.getId(), userId);
-        log.info("创建任务成功: id={}, userId={}, title={}", created.getId(), userId, created.getTitle());
-        return created;
+        log.info("创建任务成功: id={}, userId={}, title={}, 周期={}天",
+                created.getId(), userId, created.getTitle(), created.getRepeatIntervalDays());
+        return viewOf(created, PeriodCalculator.today());
     }
 
     /**
@@ -92,21 +109,28 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     @Transactional(readOnly = true)  // 只读事务，优化数据库性能
-    public Task getById(Long userId, Long id) {
-        // 1. 参数校验
+    public TaskView getById(Long userId, Long id) {
+        Task task = requireOwnedTask(userId, id);
+        log.debug("查询任务成功: id={}, userId={}", id, userId);
+        return viewOf(task, PeriodCalculator.today());
+    }
+
+    /**
+     * 取任务并确认归属当前用户
+     *
+     * 所有写操作都先过这里：查不到就按"不存在"处理，
+     * 不区分"没这个 ID"和"是别人的任务"，免得泄露别人有什么。
+     */
+    private Task requireOwnedTask(Long userId, Long id) {
         validateUserId(userId);
         if (id == null || id <= 0) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
-
-        // 2. 查询数据库（条件里带 userId，别人的任务在这里就查不到）
         Task task = taskMapper.selectById(id, userId);
         if (task == null) {
             log.warn("任务不存在或无权访问: id={}, userId={}", id, userId);
             throw new BusinessException(Constants.ErrorCode.TASK_NOT_FOUND, "任务不存在: " + id);
         }
-
-        log.debug("查询任务成功: id={}, userId={}", id, userId);
         return task;
     }
 
@@ -115,17 +139,19 @@ public class TaskServiceImpl implements TaskService {
      * 
      * 业务规则：
      *   1. 任务必须存在且属于当前用户
-     *   2. 状态若变更，需校验状态流转合法性
-     *   3. 仅更新非空字段（动态 SQL）
+     *   2. 状态若变更，需校验状态流转合法性；编辑接口不接受"已完成"，那要走完成接口
+     *   3. 仅更新非空字段（动态 SQL）；关闭循环走专用 SQL
      *   4. 高优先级降级要验登录密码：解除一道保护，本身得确认
+     *   5. 周期参数必须成对出现，且和 clearRepeat 互斥
      * 
      * @param userId 当前登录用户ID
      * @param task 任务实体（必须包含 id）
      * @param password 登录密码，仅在高优先级降级时读取
-     * @return 更新后的任务实体
+     * @param clearRepeat 是否关闭循环
+     * @return 更新后的任务
      */
     @Override
-    public Task update(Long userId, Task task, String password) {
+    public TaskView update(Long userId, Task task, String password, boolean clearRepeat) {
         // 1. 参数校验
         validateUserId(userId);
         if (task == null || task.getId() == null) {
@@ -134,9 +160,24 @@ public class TaskServiceImpl implements TaskService {
         validateTaskForUpdate(task);
 
         // 2. 校验任务存在且属于当前用户
-        Task exist = getById(userId, task.getId());
+        Task exist = requireOwnedTask(userId, task.getId());
 
-        // 3. 高优先级降成低/中要验密码，跟删除高优先级任务是同一把锁。
+        // 3. 周期参数：成对出现，且和"关闭循环"互斥
+        boolean hasInterval = task.getRepeatIntervalDays() != null;
+        boolean hasAnchor = task.getRepeatAnchorDate() != null;
+        if (hasInterval != hasAnchor) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "周期起始日和区间天数必须一起给");
+        }
+        if (clearRepeat && hasInterval) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "关闭循环和设置周期不能同时提交");
+        }
+        if (hasInterval) {
+            validateRepeatValues(task.getRepeatIntervalDays(), task.getRepeatAnchorDate());
+        }
+
+        // 4. 高优先级降成低/中要验密码，跟删除高优先级任务是同一把锁。
         //    往上升、低中互改、不动优先级（null）都不需要。
         if (task.getPriority() != null
                 && task.getPriority() != Constants.TaskPriority.HIGH
@@ -144,12 +185,21 @@ public class TaskServiceImpl implements TaskService {
             userPasswordVerifier.verify(userId, password);
         }
 
-        // 4. 状态变更校验
+        // 5. 状态：编辑是改属性，完成是业务动作，混在一起会让"改个标题"产生写完成记录的副作用
+        if (task.getStatus() != null && task.getStatus() == Constants.TaskStatus.DONE) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "编辑不能直接把任务改成已完成，请用完成操作");
+        }
         if (task.getStatus() != null && !task.getStatus().equals(exist.getStatus())) {
             validateStatusTransition(exist.getStatus(), task.getStatus());
         }
 
-        // 5. 执行更新（userId 仅用于 WHERE，XML 不会更新它）
+        // 6. 重新开循环时把已完成拉回待办：循环任务的状态只存 0/1
+        if (hasInterval && Integer.valueOf(Constants.TaskStatus.DONE).equals(exist.getStatus())) {
+            task.setStatus(Constants.TaskStatus.TODO);
+        }
+
+        // 7. 执行更新（userId 仅用于 WHERE，XML 不会更新它）
         task.setUserId(userId);
         int rows = taskMapper.updateById(task);
         if (rows != 1) {
@@ -157,10 +207,20 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "更新任务失败");
         }
 
-        // 6. 查询最新数据返回
+        // 8. 关循环：动态 SQL 表达不了"置 NULL"，单独一条语句
+        if (clearRepeat) {
+            int cleared = taskMapper.clearRepeat(task.getId(), userId);
+            if (cleared != 1) {
+                log.error("关闭循环失败: id={}, userId={}, 影响行数={}", task.getId(), userId, cleared);
+                throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "关闭循环失败");
+            }
+        }
+
+        // 9. 查询最新数据返回
         Task updated = taskMapper.selectById(task.getId(), userId);
-        log.info("更新任务成功: id={}, userId={}", task.getId(), userId);
-        return updated;
+        log.info("更新任务成功: id={}, userId={}, 周期={}天, 关闭循环={}",
+                task.getId(), userId, updated.getRepeatIntervalDays(), clearRepeat);
+        return viewOf(updated, PeriodCalculator.today());
     }
 
     /**
@@ -197,6 +257,8 @@ public class TaskServiceImpl implements TaskService {
         }
 
         // 4. 执行删除
+        // 先删完成记录：这张表没建外键，删任务不会级联，漏删就是查不到的孤儿行
+        taskCompletionMapper.deleteByTaskId(id, userId);
         int rows = taskMapper.deleteById(id, userId);
         if (rows != 1) {
             log.error("删除任务失败: id={}, userId={}, 影响行数={}", id, userId, rows);
@@ -218,7 +280,7 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     @Transactional(readOnly = true)
-    public PageResult<Task> list(Long userId, int pageNum, int pageSize, Integer status) {
+    public PageResult<TaskView> list(Long userId, int pageNum, int pageSize, Integer status) {
         // 1. 参数校验与默认值
         validateUserId(userId);
         if (pageNum < 1) pageNum = Constants.Page.DEFAULT_PAGE_NUM;
@@ -234,12 +296,107 @@ public class TaskServiceImpl implements TaskService {
         // 4. 封装返回
         // 分页元数据统一交给 withTotal 计算：total/totalPages/hasNext/hasPrev 必须同源，
         // 避免 builder 漏算 hasNext/hasPrev 导致前端永远拿不到"下一页"
-        PageResult<Task> pageResult = PageResult.<Task>builder()
-                .list(result.getRecords())
+        PageResult<TaskView> pageResult = PageResult.<TaskView>builder()
+                .list(enrich(result.getRecords(), userId))
                 .pageNum((int) result.getCurrent())
                 .pageSize((int) result.getSize())
                 .build();
         return pageResult.withTotal(result.getTotal());
+    }
+
+    /**
+     * 给整页任务补周期派生字段
+     *
+     * 完成状态一次 IN 查询解决，不在循环里查库：整页最多 100 条，
+     * 逐条查就是 100 次往返，列表页会被拖垮。
+     */
+    private List<TaskView> enrich(List<Task> tasks, Long userId) {
+        LocalDate today = PeriodCalculator.today();
+
+        Map<Long, LocalDate> windowByTask = new HashMap<>();
+        List<Long> repeatTaskIds = new ArrayList<>();
+        List<LocalDate> distinctPeriods = new ArrayList<>();
+
+        for (Task task : tasks) {
+            Integer interval = task.getRepeatIntervalDays();
+            if (interval == null) {
+                continue;
+            }
+            repeatTaskIds.add(task.getId());
+            LocalDate periodStart = PeriodCalculator.periodStart(today, task.getRepeatAnchorDate(), interval);
+            windowByTask.put(task.getId(), periodStart);
+            // 未开始（null）不参与查询，也不可能有人盖过章
+            if (periodStart != null && !distinctPeriods.contains(periodStart)) {
+                distinctPeriods.add(periodStart);
+            }
+        }
+
+        Set<String> completedKeys = new HashSet<>();
+        if (!repeatTaskIds.isEmpty() && !distinctPeriods.isEmpty()) {
+            List<TaskCompletion> rows = taskCompletionMapper
+                    .selectCompletedInPeriods(userId, repeatTaskIds, distinctPeriods);
+            for (TaskCompletion row : rows) {
+                completedKeys.add(completionKey(row.getTaskId(), row.getPeriodStartDate()));
+            }
+        }
+
+        List<TaskView> views = new ArrayList<>(tasks.size());
+        for (Task task : tasks) {
+            LocalDate periodStart = windowByTask.get(task.getId());
+            boolean completed = periodStart != null
+                    && completedKeys.contains(completionKey(task.getId(), periodStart));
+            views.add(buildView(task, periodStart, completed));
+        }
+        return views;
+    }
+
+    /**
+     * 单条任务的出参：派生字段现算，完成状态单独查一次
+     */
+    private TaskView viewOf(Task task, LocalDate today) {
+        Integer interval = task.getRepeatIntervalDays();
+        if (interval == null) {
+            boolean done = Integer.valueOf(Constants.TaskStatus.DONE).equals(task.getStatus());
+            return buildView(task, null, done);
+        }
+
+        LocalDate periodStart = PeriodCalculator.periodStart(today, task.getRepeatAnchorDate(), interval);
+        boolean completed = periodStart != null
+                && taskCompletionMapper.countByTaskAndPeriod(task.getId(), periodStart) > 0;
+        return buildView(task, periodStart, completed);
+    }
+
+    /**
+     * 组装派生字段
+     *
+     * 一次性任务：periodStartDate / startsAt / nextResetAt 全 null，completedThisPeriod 看 status
+     * 循环已开始：给出当前窗口起点和下次重置
+     * 循环未开始：periodStartDate 为 null，只给 startsAt（锚点 00:00）
+     */
+    private TaskView buildView(Task task, LocalDate periodStart, boolean completedThisPeriod) {
+        TaskView view = TaskView.of(task);
+        Integer interval = task.getRepeatIntervalDays();
+
+        if (interval == null) {
+            view.setCompletedThisPeriod(completedThisPeriod);
+            return view;
+        }
+
+        if (periodStart == null) {
+            view.setNotStarted(true);
+            view.setStartsAt(task.getRepeatAnchorDate().atStartOfDay());
+            view.setCompletedThisPeriod(false);
+            return view;
+        }
+
+        view.setPeriodStartDate(periodStart);
+        view.setNextResetAt(PeriodCalculator.periodEnd(periodStart, interval).atStartOfDay());
+        view.setCompletedThisPeriod(completedThisPeriod);
+        return view;
+    }
+
+    private String completionKey(Long taskId, LocalDate periodStart) {
+        return taskId + "|" + periodStart;
     }
 
     /**
@@ -253,7 +410,7 @@ public class TaskServiceImpl implements TaskService {
      * @return 更新后的任务
      */
     @Override
-    public Task updateStatus(Long userId, Long id, Integer newStatus) {
+    public TaskView updateStatus(Long userId, Long id, Integer newStatus) {
         // 1. 参数校验
         validateUserId(userId);
         if (id == null || id <= 0) {
@@ -264,12 +421,17 @@ public class TaskServiceImpl implements TaskService {
         }
 
         // 2. 查询现有任务（不属于当前用户时会抛 TASK_NOT_FOUND）
-        Task exist = getById(userId, id);
+        Task exist = requireOwnedTask(userId, id);
 
-        // 3. 校验状态流转合法性
+        // 3. 循环任务的"完成"不是改状态，而是往当前窗口盖章
+        if (newStatus == Constants.TaskStatus.DONE && exist.getRepeatIntervalDays() != null) {
+            return completeRepeat(userId, exist);
+        }
+
+        // 4. 校验状态流转合法性
         validateStatusTransition(exist.getStatus(), newStatus);
 
-        // 4. 执行更新
+        // 5. 执行更新
         Task updateTask = Task.builder()
                 .id(id)
                 .userId(userId)  // WHERE 条件，XML 不会更新该列
@@ -281,10 +443,94 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "更新任务状态失败");
         }
 
-        // 5. 返回最新数据
+        // 6. 返回最新数据
         Task updated = taskMapper.selectById(id, userId);
         log.info("更新任务状态成功: id={}, userId={}, {} -> {}", id, userId, exist.getStatusDesc(), updated.getStatusDesc());
-        return updated;
+        return viewOf(updated, PeriodCalculator.today());
+    }
+
+    /**
+     * 循环任务打卡：只写当前窗口的完成记录，不动窗口边界
+     *
+     * 同一窗口重复提交是幂等的（唯一键冲突直接吞掉）；
+     * 打卡前是"进行中"的话收回"待办"，因为这一期的动作已经做完了。
+     */
+    private TaskView completeRepeat(Long userId, Task exist) {
+        int interval = exist.getRepeatIntervalDays();
+        LocalDate today = PeriodCalculator.today();
+        LocalDate periodStart = PeriodCalculator.periodStart(today, exist.getRepeatAnchorDate(), interval);
+        if (periodStart == null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "周期还没开始，" + exist.getRepeatAnchorDate() + " 才能打卡");
+        }
+
+        taskCompletionMapper.insertIgnore(TaskCompletion.builder()
+                .taskId(exist.getId())
+                .userId(userId)
+                .periodStartDate(periodStart)
+                .completedAt(LocalDateTime.now(Constants.Period.ZONE))
+                .build());
+
+        // 不看影响行数、不看是否新插入：只看最终态，重复提交不该失败
+        if (Integer.valueOf(Constants.TaskStatus.DOING).equals(exist.getStatus())) {
+            taskMapper.updateById(Task.builder()
+                    .id(exist.getId())
+                    .userId(userId)
+                    .status(Constants.TaskStatus.TODO)
+                    .build());
+        }
+
+        Task latest = taskMapper.selectById(exist.getId(), userId);
+        log.info("周期任务打卡成功: id={}, userId={}, 窗口={}", exist.getId(), userId, periodStart);
+        return viewOf(latest, today);
+    }
+
+    @Override
+    public void undoCompletion(Long userId, Long id, LocalDate periodStartDate) {
+        Task exist = requireOwnedTask(userId, id);
+        Integer interval = exist.getRepeatIntervalDays();
+        if (interval == null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "一次性任务没有周期记录可撤销");
+        }
+
+        LocalDate today = PeriodCalculator.today();
+        LocalDate currentStart = PeriodCalculator.periodStart(today, exist.getRepeatAnchorDate(), interval);
+        if (currentStart == null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "周期还没开始，没有记录可撤销");
+        }
+
+        // 缺省撤销当前窗口；指定日期是跨窗盖错的自救通道，只能用网格上且不晚于当前窗口的点
+        LocalDate target = periodStartDate == null ? currentStart : periodStartDate;
+        if (!PeriodCalculator.isOnGrid(target, exist.getRepeatAnchorDate(), interval)) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "日期不在这个任务的周期窗口上: " + target);
+        }
+        if (target.isAfter(currentStart)) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "只能撤销当前或更早的窗口");
+        }
+
+        int rows = taskCompletionMapper.deleteByTaskAndPeriod(userId, id, target);
+        // 0 行也算成功：撤销是幂等的，重复点一下不该报错
+        log.info("撤销周期打卡: id={}, userId={}, 窗口={}, 删除行数={}", id, userId, target, rows);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PeriodPreview previewPeriod(LocalDate anchor, int intervalDays) {
+        validateRepeatValues(intervalDays, anchor);
+
+        LocalDate today = PeriodCalculator.today();
+        LocalDate periodStart = PeriodCalculator.periodStart(today, anchor, intervalDays);
+        if (periodStart == null) {
+            return PeriodPreview.builder()
+                    .notStarted(true)
+                    .startsAt(anchor.atStartOfDay())
+                    .build();
+        }
+        return PeriodPreview.builder()
+                .periodStartDate(periodStart)
+                .nextResetAt(PeriodCalculator.periodEnd(periodStart, intervalDays).atStartOfDay())
+                .build();
     }
 
     /**
@@ -336,6 +582,44 @@ public class TaskServiceImpl implements TaskService {
         }
         if (task.getPriority() != null && (task.getPriority() < 0 || task.getPriority() > 2)) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "优先级必须在 0-2 之间");
+        }
+    }
+
+    /**
+     * 创建时的周期参数校验
+     *
+     * 两个字段必须成对出现：只给天数不知道从哪天起算，只给日期不知道多长，
+     * 都算不出来，别让库里出现半套配置。
+     */
+    private void validateRepeatForCreate(Task task) {
+        boolean hasInterval = task.getRepeatIntervalDays() != null;
+        boolean hasAnchor = task.getRepeatAnchorDate() != null;
+        if (hasInterval != hasAnchor) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "周期起始日和区间天数必须一起给");
+        }
+        if (hasInterval) {
+            validateRepeatValues(task.getRepeatIntervalDays(), task.getRepeatAnchorDate());
+        }
+    }
+
+    /**
+     * 周期参数取值范围
+     *
+     * @param intervalDays 窗口长度
+     * @param anchor       锚点
+     */
+    private void validateRepeatValues(int intervalDays, LocalDate anchor) {
+        if (intervalDays < Constants.Period.MIN_INTERVAL_DAYS
+                || intervalDays > Constants.Period.MAX_INTERVAL_DAYS) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "区间天数必须在 1-365 之间");
+        }
+        if (anchor == null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "周期起始日不能为空");
+        }
+        if (anchor.isBefore(Constants.Period.MIN_ANCHOR) || anchor.isAfter(Constants.Period.MAX_ANCHOR)) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "周期起始日必须在 2000-01-01 到 2099-12-31 之间");
         }
     }
 

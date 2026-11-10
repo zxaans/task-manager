@@ -315,6 +315,40 @@
           <span class="field-error" id="taskPriorityError"></span>
         </div>
 
+        <div class="field" id="taskRepeatField">
+          <label class="switch-row" for="taskRepeatToggle">
+            <input type="checkbox" id="taskRepeatToggle">
+            <span class="switch-track" aria-hidden="true"></span>
+            <span class="switch-text">重复任务 <span class="hint">（按固定天数循环，完成只记本期）</span></span>
+          </label>
+        </div>
+
+        <div class="repeat-box" id="taskRepeatBox" hidden>
+          <div class="field" id="taskAnchorField">
+            <label for="taskAnchor">起始日期</label>
+            <div class="control">
+              <input class="input" id="taskAnchor" type="date">
+            </div>
+            <span class="field-error" id="taskAnchorError"></span>
+          </div>
+
+          <div class="field" id="taskIntervalField">
+            <label for="taskInterval">间隔天数 <span class="hint">（1-365，1=每天，7=每周）</span></label>
+            <div class="control">
+              <input class="input" id="taskInterval" type="number" min="1" max="365" step="1">
+            </div>
+            <div class="repeat-quick" id="taskIntervalQuick">
+              <button class="chip" type="button" data-interval="1">每天</button>
+              <button class="chip" type="button" data-interval="7">每周</button>
+              <button class="chip" type="button" data-interval="14">每两周</button>
+              <button class="chip" type="button" data-interval="30">每 30 天</button>
+            </div>
+            <span class="field-error" id="taskIntervalError"></span>
+          </div>
+
+          <p class="repeat-preview" id="taskRepeatPreview">改完日期和天数，这里会显示当前窗口。</p>
+        </div>
+
         <div class="field" id="taskPasswordField" hidden>
           <label for="taskPassword">登录密码 <span class="hint">（降低高优先级要确认）</span></label>
           <div class="control">

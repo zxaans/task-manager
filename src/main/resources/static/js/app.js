@@ -25,7 +25,9 @@
     tasks: new Map(),
     me: TaskApi.getUser() || null,
     pendingDelete: null,
-    editingPriority: null
+    editingPriority: null,
+    // 编辑前这条任务是不是周期任务：用来判断"关掉重复"要不要发 clearRepeat
+    editingRepeat: false
   };
 
   var taskRequestId = 0;
@@ -87,6 +89,12 @@
     taskPasswordField: $("taskPasswordField"),
     taskPassword: $("taskPassword"),
     taskPasswordError: $("taskPasswordError"),
+    taskRepeatToggle: $("taskRepeatToggle"),
+    taskRepeatBox: $("taskRepeatBox"),
+    taskAnchor: $("taskAnchor"),
+    taskInterval: $("taskInterval"),
+    taskRepeatPreview: $("taskRepeatPreview"),
+    taskIntervalQuick: $("taskIntervalQuick"),
 
     confirmModal: $("confirmModal"),
     confirmMessage: $("confirmMessage"),
@@ -204,23 +212,86 @@
   var CHECK_ICON =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L19 7"/></svg>';
 
+  function formatShortDate(value) {
+    if (!value) return "";
+    var text = String(value);
+    // 后端给的是 ISO 字符串：2026-11-02 或 2026-11-09T00:00:00
+    return text.slice(5, 10);
+  }
+
+  function repeatMetaText(task) {
+    var days = Number(task.repeatIntervalDays);
+    if (task.notStarted) {
+      return "每 " + days + " 天 · " + formatShortDate(task.startsAt) + " 开始";
+    }
+    return "每 " + days + " 天 · 自 " + formatShortDate(task.repeatAnchorDate) + " 起 · 下次重置 " +
+      formatShortDate(task.nextResetAt) + " " + String(task.nextResetAt || "").slice(11, 16);
+  }
+
+  function repeatBadge(task) {
+    if (task.notStarted) return { cls: "pill-muted", label: "未开始" };
+    if (task.completedThisPeriod) return { cls: "pill-ok", label: "本期已完成" };
+    return { cls: "pill-info", label: "本期未完成" };
+  }
+
   function taskRow(task) {
     var id = Number(task.id);
     var status = Number(task.status === null || task.status === undefined ? STATUS_TODO : task.status);
+    // 循环任务没有终态：status 只存 0/1，"这一期做完了没"看 completedThisPeriod
+    var isRepeat = task.repeatIntervalDays !== null && task.repeatIntervalDays !== undefined;
+    var periodDone = isRepeat && !!task.completedThisPeriod;
     var title = TaskApi.escapeHtml(task.title || "未命名任务");
     var desc = task.description
       ? '<p class="task-desc">' + TaskApi.escapeHtml(task.description) + "</p>"
       : "";
     var priority = priorityMeta(task.priority);
 
-    var toggleClass = status === STATUS_DOING ? "st-doing" : status === STATUS_DONE ? "st-done" : "st-todo";
-    var toggleLabel = status === STATUS_TODO ? "开始任务" : status === STATUS_DOING ? "标记完成" : "已完成";
-    var toggleAction = status === STATUS_TODO ? "start" : status === STATUS_DOING ? "complete" : "none";
-    var toggleDisabled = status === STATUS_DONE ? ' disabled aria-disabled="true"' : "";
-    var toggleContent = status === STATUS_DONE ? CHECK_ICON : "";
+    var toggleClass;
+    var toggleLabel;
+    var toggleAction;
+    var toggleDisabled = "";
+    var toggleContent = "";
+
+    if (isRepeat) {
+      if (task.notStarted) {
+        // 还没到锚点：打卡按钮先别给，后端也会拒
+        toggleClass = "st-todo";
+        toggleLabel = "周期还没开始";
+        toggleAction = "none";
+        toggleDisabled = ' disabled aria-disabled="true"';
+      } else if (periodDone) {
+        toggleClass = "st-done";
+        toggleLabel = "本期已完成";
+        toggleAction = "none";
+        toggleDisabled = ' disabled aria-disabled="true"';
+        toggleContent = CHECK_ICON;
+      } else {
+        toggleClass = status === STATUS_DOING ? "st-doing" : "st-todo";
+        toggleLabel = "本期完成";
+        toggleAction = "complete";
+      }
+    } else {
+      toggleClass = status === STATUS_DOING ? "st-doing" : status === STATUS_DONE ? "st-done" : "st-todo";
+      toggleLabel = status === STATUS_TODO ? "开始任务" : status === STATUS_DOING ? "标记完成" : "已完成";
+      toggleAction = status === STATUS_TODO ? "start" : status === STATUS_DOING ? "complete" : "none";
+      toggleDisabled = status === STATUS_DONE ? ' disabled aria-disabled="true"' : "";
+      toggleContent = status === STATUS_DONE ? CHECK_ICON : "";
+    }
 
     var actions = "";
-    if (status === STATUS_TODO) {
+    if (isRepeat) {
+      // 循环任务随时可以打卡，不用先"开始"；还没到锚点就只留编辑和删除
+      if (task.notStarted) {
+        actions += "";
+      } else if (periodDone) {
+        actions += '<button class="task-action" type="button" data-action="undo">撤销</button>';
+      } else {
+        actions += '<button class="task-action primary" type="button" data-action="complete">完成</button>';
+      }
+      if (!task.notStarted && status === STATUS_TODO) {
+        actions += '<button class="task-action" type="button" data-action="start">开始</button>';
+      }
+    } else if (status === STATUS_TODO) {
       actions += '<button class="task-action primary" type="button" data-action="start">开始</button>';
     } else if (status === STATUS_DOING) {
       actions += '<button class="task-action primary" type="button" data-action="complete">完成</button>';
@@ -230,8 +301,10 @@
     // 低/中只要点一下确认——后端只看优先级，不看状态。
     actions += '<button class="task-action danger" type="button" data-action="delete">删除</button>';
 
+    var badge = isRepeat ? repeatBadge(task) : null;
+
     return (
-      '<article class="task-item' + (status === STATUS_DONE ? " is-done" : "") + '" data-id="' + id + '">' +
+      '<article class="task-item' + (status === STATUS_DONE && !isRepeat ? " is-done" : "") + '" data-id="' + id + '">' +
         '<button class="status-toggle ' + toggleClass + '" type="button" data-action="' + toggleAction + '"' +
           toggleDisabled + ' title="' + toggleLabel + '" aria-label="' + toggleLabel + '">' +
           toggleContent +
@@ -239,13 +312,15 @@
         '<div class="task-main">' +
           '<div class="task-title-row">' +
             '<h3 class="task-title">' + title + "</h3>" +
+            (badge ? '<span class="pill ' + badge.cls + '">' + badge.label + "</span>" : "") +
             '<span class="pill ' + priority.cls + '">' + priority.label + "</span>" +
           "</div>" +
           desc +
           '<div class="task-meta">' +
             "<span>#" + id + "</span>" +
+            (isRepeat ? "<span>" + repeatMetaText(task) + "</span>" : "") +
             "<span>创建于 " + TaskApi.formatRelative(task.createTime) + "</span>" +
-            (status === STATUS_DONE && task.updateTime
+            (status === STATUS_DONE && !isRepeat && task.updateTime
               ? "<span>完成于 " + TaskApi.formatRelative(task.updateTime) + "</span>"
               : "") +
           "</div>" +
@@ -442,6 +517,23 @@
     }
   }
 
+  /**
+   * 撤销循环任务的"本期完成"
+   *
+   * 后端按当前窗口删一条记录，0 行也算成功，所以这里不用先查有没有。
+   */
+  async function undoPeriod(id, trigger) {
+    if (trigger) trigger.disabled = true;
+    try {
+      await TaskApi.tasks.undoCompletion(id);
+      TaskApi.toast("已撤销本期完成", "success");
+      await Promise.all([loadTasks(), loadStats()]);
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "撤销失败", "error");
+      if (trigger) trigger.disabled = false;
+    }
+  }
+
   /* ================= 弹窗 ================= */
 
   function openModal(id) {
@@ -519,6 +611,72 @@
     }
   }
 
+  /* ---------------- 周期任务（弹窗内） ---------------- */
+
+  var previewTimer = null;
+  var previewSeq = 0;
+
+  function todayIso() {
+    var now = new Date();
+    var month = String(now.getMonth() + 1).padStart(2, "0");
+    var day = String(now.getDate()).padStart(2, "0");
+    return now.getFullYear() + "-" + month + "-" + day;
+  }
+
+  function repeatToggleOn() {
+    return el.taskRepeatToggle.checked;
+  }
+
+  function syncRepeatBox() {
+    var on = repeatToggleOn();
+    el.taskRepeatBox.hidden = !on;
+    if (!on) {
+      setTaskError("taskAnchorField", "taskAnchorError", "");
+      setTaskError("taskIntervalField", "taskIntervalError", "");
+      el.taskRepeatPreview.textContent = "改完日期和天数，这里会显示当前窗口。";
+      return;
+    }
+    schedulePreview();
+  }
+
+  /**
+   * 预览走服务端的试算接口，前端不本地算日期：
+   * 时区、月末、跨年这些边界只在服务端维护一份。
+   * 300ms 防抖，敲数字的时候别每下都发请求。
+   */
+  function schedulePreview() {
+    if (previewTimer) window.clearTimeout(previewTimer);
+    previewTimer = window.setTimeout(fetchPreview, 300);
+  }
+
+  async function fetchPreview() {
+    var anchor = el.taskAnchor.value;
+    var interval = Number(el.taskInterval.value);
+    if (!anchor || !interval) {
+      el.taskRepeatPreview.textContent = "填好起始日期和间隔天数就能看到当前窗口。";
+      return;
+    }
+    var seq = ++previewSeq;
+    try {
+      var preview = await TaskApi.tasks.periodPreview(anchor, interval);
+      // 连着改参数时只认最后一次的结果，早到的响应直接丢掉
+      if (seq !== previewSeq) return;
+      if (preview.notStarted) {
+        el.taskRepeatPreview.textContent = "周期还没开始：" + String(preview.startsAt || "").slice(0, 10) + " 才开始第一期。";
+      } else {
+        el.taskRepeatPreview.textContent =
+          "当前窗口 " + preview.periodStartDate + " 起 · 下次重置 " +
+          String(preview.nextResetAt || "").slice(0, 10) + " " +
+          String(preview.nextResetAt || "").slice(11, 16);
+      }
+      setTaskError("taskAnchorField", "taskAnchorError", "");
+      setTaskError("taskIntervalField", "taskIntervalError", "");
+    } catch (err) {
+      if (seq !== previewSeq) return;
+      el.taskRepeatPreview.textContent = err.message || "试算失败，检查一下日期和天数";
+    }
+  }
+
   function openTaskModal(task) {
     el.taskForm.reset();
     el.taskAlert.hidden = true;
@@ -538,6 +696,12 @@
       state.editingPriority = priority;
       var radio = document.querySelector('input[name="priority"][value="' + priority + '"]');
       if (radio) radio.checked = true;
+
+      var isRepeat = task.repeatIntervalDays !== null && task.repeatIntervalDays !== undefined;
+      state.editingRepeat = isRepeat;
+      el.taskRepeatToggle.checked = isRepeat;
+      el.taskAnchor.value = task.repeatAnchorDate || todayIso();
+      el.taskInterval.value = isRepeat ? task.repeatIntervalDays : 7;
     } else {
       el.taskModalTitle.textContent = "新建任务";
       el.taskModalSubtitle.textContent = "写清楚要做什么，之后就不用再想。";
@@ -545,8 +709,14 @@
       el.taskId.value = "";
       state.editingPriority = null;
       document.querySelector('input[name="priority"][value="1"]').checked = true;
+
+      state.editingRepeat = false;
+      el.taskRepeatToggle.checked = false;
+      el.taskAnchor.value = todayIso();
+      el.taskInterval.value = 7;
     }
 
+    syncRepeatBox();
     syncDowngradeField();
     updateDescCount();
     openModal("taskModal");
@@ -617,6 +787,25 @@
       setTaskError("taskPasswordField", "taskPasswordError", "");
     }
 
+    // 周期参数：开了重复就必须有起始日期和合法天数，本地先挡一轮
+    var repeatOn = repeatToggleOn();
+    var anchor = el.taskAnchor.value;
+    var interval = Number(el.taskInterval.value);
+    if (repeatOn) {
+      if (!anchor) {
+        setTaskError("taskAnchorField", "taskAnchorError", "选一个起始日期");
+        valid = false;
+      } else {
+        setTaskError("taskAnchorField", "taskAnchorError", "");
+      }
+      if (!interval || interval < 1 || interval > 365 || Math.floor(interval) !== interval) {
+        setTaskError("taskIntervalField", "taskIntervalError", "间隔天数要在 1-365 之间");
+        valid = false;
+      } else {
+        setTaskError("taskIntervalField", "taskIntervalError", "");
+      }
+    }
+
     if (!valid) return;
 
     var originalLabel = el.taskSubmit.textContent;
@@ -627,10 +816,22 @@
       if (id) {
         var body = { title: title, description: description, priority: priority };
         if (downgrade) body.password = password;
+        if (repeatOn) {
+          body.repeatIntervalDays = interval;
+          body.repeatAnchorDate = anchor;
+        } else if (state.editingRepeat) {
+          // 原来是周期任务、这次关掉了：后端靠 clearRepeat 才知道要清空周期两列
+          body.clearRepeat = true;
+        }
         await TaskApi.tasks.update(id, body);
         TaskApi.toast("任务已更新", "success");
       } else {
-        await TaskApi.tasks.create({ title: title, description: description, priority: priority });
+        var createBody = { title: title, description: description, priority: priority };
+        if (repeatOn) {
+          createBody.repeatIntervalDays = interval;
+          createBody.repeatAnchorDate = anchor;
+        }
+        await TaskApi.tasks.create(createBody);
         TaskApi.toast("任务已创建", "success");
       }
       closeModal("taskModal");
@@ -657,6 +858,17 @@
   });
 
   el.taskDesc.addEventListener("input", updateDescCount);
+
+  // 重复开关：关掉就把参数区和提示一起收起来
+  el.taskRepeatToggle.addEventListener("change", syncRepeatBox);
+  el.taskAnchor.addEventListener("change", schedulePreview);
+  el.taskInterval.addEventListener("input", schedulePreview);
+  el.taskIntervalQuick.addEventListener("click", function (event) {
+    var chip = event.target.closest("[data-interval]");
+    if (!chip) return;
+    el.taskInterval.value = chip.getAttribute("data-interval");
+    schedulePreview();
+  });
 
   // 改优先级时顺手决定要不要露密码框（只有高降级才露）
   document.querySelectorAll('input[name="priority"]').forEach(function (radio) {
@@ -916,6 +1128,8 @@
       changeStatus(id, STATUS_DOING, trigger);
     } else if (action === "complete") {
       changeStatus(id, STATUS_DONE, trigger);
+    } else if (action === "undo") {
+      undoPeriod(id, trigger);
     }
   });
 
@@ -1189,4 +1403,15 @@
 
   updateListHeading();
   refreshAll(false);
+
+  // 跨零点：卡片上记的 nextResetAt 已经过去了，说明窗口翻篇了，重拉当前页
+  // 不本地改卡片，避免前端和服务端算出两套"当前窗口"
+  window.setInterval(function () {
+    var now = Date.now();
+    var stale = false;
+    state.tasks.forEach(function (task) {
+      if (task.nextResetAt && new Date(task.nextResetAt).getTime() <= now) stale = true;
+    });
+    if (stale) refreshAll(false);
+  }, 60 * 1000);
 })();

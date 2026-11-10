@@ -26,6 +26,8 @@
         <result column="description" property="description" jdbcType="VARCHAR"/>
         <result column="status" property="status" jdbcType="INTEGER"/>
         <result column="priority" property="priority" jdbcType="INTEGER"/>
+        <result column="repeat_interval_days" property="repeatIntervalDays" jdbcType="INTEGER"/>
+        <result column="repeat_anchor_date" property="repeatAnchorDate" jdbcType="DATE"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
     </resultMap>
@@ -36,7 +38,8 @@
       使用 <include refid="Base_Column_List"/> 引用
     -->
     <sql id="Base_Column_List">
-        id, user_id, title, description, status, priority, create_time, update_time
+        id, user_id, title, description, status, priority,
+        repeat_interval_days, repeat_anchor_date, create_time, update_time
     </sql>
 
     <!-- 
@@ -60,6 +63,8 @@
             <if test="description != null">description,</if>
             <if test="status != null">status,</if>
             <if test="priority != null">priority,</if>
+            <if test="repeatIntervalDays != null">repeat_interval_days,</if>
+            <if test="repeatAnchorDate != null">repeat_anchor_date,</if>
             create_time,
             update_time
         </trim>
@@ -69,6 +74,8 @@
             <if test="description != null">#{description},</if>
             <if test="status != null">#{status},</if>
             <if test="priority != null">#{priority},</if>
+            <if test="repeatIntervalDays != null">#{repeatIntervalDays},</if>
+            <if test="repeatAnchorDate != null">#{repeatAnchorDate},</if>
             NOW(),
             NOW()
         </trim>
@@ -106,12 +113,30 @@
             <if test="priority != null">
                 priority = #{priority},
             </if>
+            <if test="repeatIntervalDays != null">
+                repeat_interval_days = #{repeatIntervalDays},
+            </if>
+            <if test="repeatAnchorDate != null">
+                repeat_anchor_date = #{repeatAnchorDate},
+            </if>
             update_time = NOW()  <!-- 更新时间始终刷新，由 MyBatis 自动去掉 set 末尾多余逗号 -->
         </set>
         WHERE id = #{id} AND user_id = #{userId}
     </update>
 
-    <!-- 
+    <!--
+      关闭循环：两列一起置空
+      动态 SQL 只更新非空列，永远表达不了"把这一列改成 NULL"，所以单独一条语句
+    -->
+    <update id="clearRepeat">
+        UPDATE task
+        SET repeat_interval_days = NULL,
+            repeat_anchor_date = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!--
       根据 ID 删除
     -->
     <delete id="deleteById">

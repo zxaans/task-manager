@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  周期任务完成记录映射文件
+  对应接口：com.example.taskmanager.mapper.TaskCompletionMapper
+-->
+<mapper namespace="com.example.taskmanager.mapper.TaskCompletionMapper">
+
+    <resultMap id="CompletionResultMap" type="com.example.taskmanager.entity.TaskCompletion">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="task_id" property="taskId" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
+        <result column="period_start_date" property="periodStartDate" jdbcType="DATE"/>
+        <result column="completed_at" property="completedAt" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <!-- 同一窗口重复提交是幂等的：唯一键冲突时把 id 写回自己，等价于什么都没发生 -->
+    <insert id="insertIgnore" parameterType="com.example.taskmanager.entity.TaskCompletion">
+        INSERT INTO task_completion (task_id, user_id, period_start_date, completed_at)
+        VALUES (#{taskId}, #{userId}, #{periodStartDate}, #{completedAt})
+        ON DUPLICATE KEY UPDATE id = id
+    </insert>
+
+    <select id="countByTaskAndPeriod" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM task_completion
+        WHERE task_id = #{taskId}
+          AND period_start_date = #{periodStartDate}
+    </select>
+
+    <!-- 整页一次查完：列表页最多 100 条，IN 参数不会爆 -->
+    <select id="selectCompletedInPeriods" resultMap="CompletionResultMap">
+        SELECT task_id, period_start_date
+        FROM task_completion
+        WHERE user_id = #{userId}
+          AND task_id IN
+        <foreach collection="taskIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+          AND period_start_date IN
+        <foreach collection="periodStarts" item="ps" open="(" separator="," close=")">
+            #{ps}
+        </foreach>
+    </select>
+
+    <delete id="deleteByTaskAndPeriod">
+        DELETE FROM task_completion
+        WHERE user_id = #{userId}
+          AND task_id = #{taskId}
+          AND period_start_date = #{periodStartDate}
+    </delete>
+
+    <delete id="deleteByTaskId">
+        DELETE FROM task_completion
+        WHERE task_id = #{taskId}
+          AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteByUserId" parameterType="java.lang.Long">
+        DELETE FROM task_completion WHERE user_id = #{userId}
+    </delete>
+
+</mapper>

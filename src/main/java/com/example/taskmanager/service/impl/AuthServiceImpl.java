@@ -12,6 +12,7 @@ import com.example.taskmanager.entity.SysUser;
 import com.example.taskmanager.exception.BusinessException;
 import com.example.taskmanager.exception.RefreshTokenException;
 import com.example.taskmanager.mapper.SysUserMapper;
+import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.AuthService;
 import com.example.taskmanager.service.LoginAttemptService;
@@ -50,6 +51,7 @@ public class AuthServiceImpl implements AuthService {
     private final TokenBlacklistService tokenBlacklistService;
     private final UserPasswordVerifier userPasswordVerifier;
     private final TaskMapper taskMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
     private final LoginAttemptService loginAttemptService;
     private final RefreshTokenService refreshTokenService;
 
@@ -304,6 +306,8 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 3. 先清任务和 refresh 记录，再删账号；三步同一个事务
+        // 完成记录表没有外键，必须显式删，否则删完任务会留下孤儿行
+        taskCompletionMapper.deleteByUserId(userId);
         int deletedTasks = taskMapper.deleteByUserId(userId);
         refreshTokenService.deleteAllForUser(userId);
         int rows = sysUserMapper.deleteById(userId);

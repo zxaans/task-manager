@@ -108,7 +108,7 @@ class TaskManagerApplicationTests {
                 .title("新标题")
                 .description("新描述")
                 .build();
-        Task updated = taskService.update(TEST_USER_ID, updateTask, null);
+        Task updated = taskService.update(TEST_USER_ID, updateTask, null, false);
 
         // Then: 验证更新结果
         assert "新标题".equals(updated.getTitle()) : "标题应已更新";

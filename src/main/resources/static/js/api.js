@@ -281,10 +281,24 @@
     update: function (id, body) {
       return request("/tasks/" + id, { method: "PUT", body: body });
     },
+    // 更新状态：循环任务传 2 表示"本期完成"，后端会写完成记录
     updateStatus: function (id, status) {
       return request("/tasks/" + id + "/status", {
         method: "PUT",
         query: { status: status }
+      });
+    },
+    // 撤销循环任务某一期的完成；不传日期就是当前窗口
+    undoCompletion: function (id, periodStartDate) {
+      return request("/tasks/" + id + "/completion", {
+        method: "DELETE",
+        query: periodStartDate ? { periodStartDate: periodStartDate } : {}
+      });
+    },
+    // 周期试算：只读，弹窗里 300ms 防抖调
+    periodPreview: function (anchor, interval) {
+      return request("/tasks/period-preview", {
+        query: { anchor: anchor, interval: interval }
       });
     },
     // 删除高优先级任务要带密码；低/中传不传都行，后端直接忽略

@@ -79,6 +79,20 @@ public class Task {
     private Integer priority;
 
     /**
+     * 周期窗口天数：null = 不循环（一次性任务），1-365
+     * 1 = 每天，7 = 每周；循环任务的状态只存 0/1，永不写 2，完成记录进 task_completion
+     */
+    @TableField("repeat_interval_days")
+    private Integer repeatIntervalDays;
+
+    /**
+     * 周期起始日（锚点）：第一个窗口的第一天
+     * 窗口由 anchor + interval 实时算，不存"下一次到期时间"
+     */
+    @TableField("repeat_anchor_date")
+    private java.time.LocalDate repeatAnchorDate;
+
+    /**
      * 创建时间
      * 插入时自动填充，不手动设置
      */
