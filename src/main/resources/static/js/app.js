@@ -1218,11 +1218,25 @@
     }
   });
 
-  ["refreshBtn", "refreshBtnMobile", "panelRefreshBtn"].forEach(function (id) {
+  ["refreshBtn"].forEach(function (id) {
     var btn = $(id);
     if (!btn) return;
     btn.addEventListener("click", function () {
       refreshAll(true);
+    });
+  });
+
+  // 统计卡也能当筛选入口：点「待办」就跳到待办，跟左侧导航同一套逻辑
+  Array.prototype.forEach.call(document.querySelectorAll("[data-stat-status]"), function (card) {
+    function activate() {
+      applyFilter(Number(card.getAttribute("data-stat-status")));
+    }
+    card.addEventListener("click", activate);
+    card.addEventListener("keydown", function (event) {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activate();
+      }
     });
   });
 
@@ -1569,9 +1583,34 @@
 
   updateListHeading();
   refreshAll(false);
-  refreshUnread();
-  // 未读数 45 秒轮询一次：比列表轻得多，没必要跟着全量刷新走
-  window.setInterval(refreshUnread, 45 * 1000);
+
+  // 未读数轮询：页面可见时 20 秒一次，切到后台就停，切回来立刻补一次。
+  // 浏览器对后台标签页的定时器会节流到一分钟以上，固定 setInterval 会让人以为提醒没到。
+  var notifyTimer = null;
+
+  function startNotifyPolling() {
+    stopNotifyPolling();
+    if (document.visibilityState !== "visible") return;
+    refreshUnread();
+    notifyTimer = window.setInterval(refreshUnread, 20 * 1000);
+  }
+
+  function stopNotifyPolling() {
+    if (notifyTimer) {
+      window.clearInterval(notifyTimer);
+      notifyTimer = null;
+    }
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      startNotifyPolling();
+    } else {
+      stopNotifyPolling();
+    }
+  });
+
+  startNotifyPolling();
 
   // 跨零点：卡片上记的 nextResetAt 已经过去了，说明窗口翻篇了，重拉当前页
   // 不本地改卡片，避免前端和服务端算出两套"当前窗口"

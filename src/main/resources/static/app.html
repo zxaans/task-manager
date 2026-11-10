@@ -157,12 +157,6 @@
           <p class="subline" id="greetingSub">正在加载你的任务…</p>
         </div>
         <div class="page-actions">
-          <button class="btn btn-ghost" id="refreshBtnMobile" type="button">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>
-            </svg>
-            刷新
-          </button>
           <button class="btn btn-primary" id="newTaskBtn" type="button">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 5v14"/><path d="M5 12h14"/>
@@ -173,7 +167,8 @@
       </section>
 
       <section class="stats" aria-label="任务统计">
-        <article class="stat-card stat-todo">
+        <article class="stat-card stat-todo" role="button" tabindex="0" data-stat-status="0"
+                 aria-label="查看待办任务">
           <div class="stat-top">
             <span class="stat-label">待办</span>
             <span class="stat-icon" aria-hidden="true">
@@ -186,7 +181,8 @@
           <div class="stat-caption">等待开始处理</div>
         </article>
 
-        <article class="stat-card stat-doing">
+        <article class="stat-card stat-doing" role="button" tabindex="0" data-stat-status="1"
+                 aria-label="查看进行中任务">
           <div class="stat-top">
             <span class="stat-label">进行中</span>
             <span class="stat-icon" aria-hidden="true">
@@ -199,7 +195,8 @@
           <div class="stat-caption">正在推进</div>
         </article>
 
-        <article class="stat-card stat-done">
+        <article class="stat-card stat-done" role="button" tabindex="0" data-stat-status="2"
+                 aria-label="查看已完成任务">
           <div class="stat-top">
             <span class="stat-label">已完成</span>
             <span class="stat-icon" aria-hidden="true">
@@ -234,9 +231,6 @@
               <span class="count" id="listCount">0</span>
             </div>
             <div class="panel-sub" id="listSubtitle">按创建时间倒序排列</div>
-          </div>
-          <div class="panel-tools">
-            <button class="btn btn-ghost btn-sm" id="panelRefreshBtn" type="button">刷新列表</button>
           </div>
         </div>
 

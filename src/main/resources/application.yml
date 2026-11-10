@@ -130,7 +130,7 @@ task:
   # 站内提醒
   reminder:
     scan-enabled: true
-    scan-interval-ms: 60000                       # 扫描间隔：60 秒一轮
+    scan-interval-ms: 15000                       # 扫描间隔：15 秒一轮，比 60 秒更跟手
     batch-size: 100                               # 每轮最多处理多少条
     cleanup:
       enabled: true

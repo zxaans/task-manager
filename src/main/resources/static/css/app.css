@@ -436,6 +436,15 @@
   box-shadow: var(--shadow-md);
 }
 
+.stat-card[data-stat-status] {
+  cursor: pointer;
+}
+
+.stat-card[data-stat-status]:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 2px;
+}
+
 .stat-card::after {
   content: "";
   position: absolute;
