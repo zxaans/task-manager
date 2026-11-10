@@ -162,7 +162,7 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     public TaskView update(Long userId, Task task, String password, boolean clearRepeat,
-                           boolean clearRemindAt) {
+                           boolean clearRemindAt, boolean clearRemindBefore) {
         // 1. 参数校验
         validateUserId(userId);
         if (task == null || task.getId() == null) {
@@ -193,6 +193,15 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "清空提醒和设置提醒不能同时提交");
         }
+        if (clearRemindBefore && task.getRemindBeforeMinutes() != null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "清空提前提醒和设置提前提醒不能同时提交");
+        }
+        // 两个提醒字段是两套模型，同请求一起给没意义
+        if (task.getRemindAt() != null && task.getRemindBeforeMinutes() != null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "提醒时间和提前提醒不能同时设置");
+        }
 
         // 4. 高优先级降成低/中要验密码，跟删除高优先级任务是同一把锁。
         //    往上升、低中互改、不动优先级（null）都不需要。
@@ -215,6 +224,9 @@ public class TaskServiceImpl implements TaskService {
         //    互斥校验一律按最终态判，不按请求前的旧态（否则会静默吞掉用户输入）
         boolean finalRepeat = hasInterval
                 || (exist.getRepeatIntervalDays() != null && !clearRepeat);
+        int finalIntervalDays = hasInterval
+                ? task.getRepeatIntervalDays()
+                : (finalRepeat ? exist.getRepeatIntervalDays() : 0);
         Integer finalStatus = task.getStatus();
         if (hasInterval && Integer.valueOf(Constants.TaskStatus.DONE).equals(exist.getStatus())) {
             finalStatus = Constants.TaskStatus.TODO;
@@ -228,7 +240,8 @@ public class TaskServiceImpl implements TaskService {
         boolean remindChanged = !sameInstant(task.getRemindAt(), exist.getRemindAt());
         if (!clearRemindAt && task.getRemindAt() != null) {
             if (finalRepeat) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "循环任务不支持提醒");
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                        "循环任务请设置提前提醒，不要用绝对提醒时间");
             }
             if (finalDone) {
                 throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
@@ -240,6 +253,22 @@ public class TaskServiceImpl implements TaskService {
                 throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                         "提醒时间必须晚于当前时刻");
             }
+        }
+
+        // 7.5 循环提前提醒按最终态校验
+        if (!clearRemindBefore && task.getRemindBeforeMinutes() != null) {
+            if (!finalRepeat) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                        "一次性任务请设置具体的提醒时间，不要用提前提醒");
+            }
+            validateRemindBefore(task.getRemindBeforeMinutes(), finalIntervalDays);
+        }
+        // 改区间让存量提前量越界：没传新值也要拒，静默夹取等于替用户改设置
+        if (hasInterval && !clearRemindBefore && task.getRemindBeforeMinutes() == null
+                && exist.getRemindBeforeMinutes() != null
+                && exist.getRemindBeforeMinutes() > finalIntervalDays * Constants.Reminder.MINUTES_PER_DAY) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "提前提醒时间超过新的周期长度，请先调整");
         }
 
         // 8. 重新开循环时把已完成拉回待办：循环任务的状态只存 0/1
@@ -275,6 +304,15 @@ public class TaskServiceImpl implements TaskService {
             notificationService.deleteUnreadForTask(userId, task.getId());
         }
         // 时间没变：不动，也不删通知
+
+        // 11.5 循环提前提醒落库
+        if (clearRepeat || clearRemindBefore) {
+            taskMapper.clearRemindBefore(task.getId(), userId);
+            notificationService.deleteUnreadForTask(userId, task.getId());
+        } else if (task.getRemindBeforeMinutes() != null) {
+            taskMapper.updateRemindBefore(task.getId(), userId, task.getRemindBeforeMinutes());
+            // 改档位保留旧通知：它记的是发送那一刻的剩余时间，不是错误信息
+        }
 
         // 12. 查询最新数据返回
         Task updated = taskMapper.selectById(task.getId(), userId);
@@ -783,18 +821,51 @@ public class TaskServiceImpl implements TaskService {
     /**
      * 创建时的提醒校验
      *
-     * 第一版只支持一次性任务：循环任务"提醒哪个窗口"本身没定义清楚。
-     * 而且提醒必须晚于当前时刻，建一条马上就过期的提醒没有意义。
+     * 一次性用 remindAt（绝对时间），循环用 remindBeforeMinutes（提前量）。
+     * 两者互斥，给错类型直接拒，不能静默忽略。
      */
     private void validateRemindForCreate(Task task) {
-        if (task.getRemindAt() == null) {
-            return;
+        boolean hasRepeat = task.getRepeatIntervalDays() != null;
+
+        if (task.getRemindAt() != null && task.getRemindBeforeMinutes() != null) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "提醒时间和提前提醒不能同时设置");
         }
-        if (task.getRepeatIntervalDays() != null) {
-            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "循环任务不支持提醒");
+
+        if (task.getRemindAt() != null) {
+            if (hasRepeat) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                        "循环任务请设置提前提醒，不要用绝对提醒时间");
+            }
+            if (!task.getRemindAt().isAfter(LocalDateTime.now(clock))) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "提醒时间必须晚于当前时刻");
+            }
         }
-        if (!task.getRemindAt().isAfter(LocalDateTime.now(clock))) {
-            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "提醒时间必须晚于当前时刻");
+
+        if (task.getRemindBeforeMinutes() != null) {
+            if (!hasRepeat) {
+                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                        "一次性任务请设置具体的提醒时间");
+            }
+            validateRemindBefore(task.getRemindBeforeMinutes(), task.getRepeatIntervalDays());
+        }
+    }
+
+    /**
+     * 循环提前提醒的取值校验
+     *
+     * 绝对上限 7 天，同时不能超过任务自己的区间长度：
+     * 每日任务配「提前 2 天」会让提醒点落进上一个窗口，退化成窗口一开就响。
+     */
+    private void validateRemindBefore(Integer minutes, Integer intervalDays) {
+        if (minutes == null || minutes < 1 || minutes > Constants.Reminder.MAX_BEFORE_MINUTES) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "提前提醒必须在 1 分钟到 7 天之间");
+        }
+        int maxForTask = intervalDays == null ? 0 : intervalDays * Constants.Reminder.MINUTES_PER_DAY;
+        if (minutes > maxForTask) {
+            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
+                    "提前提醒不能超过周期长度（" + intervalDays + " 天）");
         }
     }
 

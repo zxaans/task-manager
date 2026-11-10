@@ -42,7 +42,7 @@
     <sql id="Base_Column_List">
         id, user_id, title, description, status, priority,
         repeat_interval_days, repeat_anchor_date, remind_at, reminded_at,
-        create_time, update_time
+        remind_before_minutes, create_time, update_time
     </sql>
 
     <!-- 
@@ -69,6 +69,7 @@
             <if test="repeatIntervalDays != null">repeat_interval_days,</if>
             <if test="repeatAnchorDate != null">repeat_anchor_date,</if>
             <if test="remindAt != null">remind_at,</if>
+            <if test="remindBeforeMinutes != null">remind_before_minutes,</if>
             create_time,
             update_time
         </trim>
@@ -81,6 +82,7 @@
             <if test="repeatIntervalDays != null">#{repeatIntervalDays},</if>
             <if test="repeatAnchorDate != null">#{repeatAnchorDate},</if>
             <if test="remindAt != null">#{remindAt},</if>
+            <if test="remindBeforeMinutes != null">#{remindBeforeMinutes},</if>
             NOW(),
             NOW()
         </trim>
@@ -166,6 +168,28 @@
             update_time = NOW()
         WHERE id = #{id} AND user_id = #{userId}
     </update>
+
+    <update id="updateRemindBefore">
+        UPDATE task
+        SET remind_before_minutes = #{minutes},
+            update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="clearRemindBefore">
+        UPDATE task
+        SET remind_before_minutes = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <select id="selectRepeatReminders" resultMap="TaskResultMap">
+        SELECT id, user_id, title, status, repeat_interval_days, repeat_anchor_date,
+               remind_before_minutes
+        FROM task
+        WHERE repeat_interval_days IS NOT NULL
+          AND remind_before_minutes IS NOT NULL
+    </select>
 
     <!-- 扫描：陈旧提醒。只取作废要用的列 -->
     <select id="selectExpiredReminders" resultMap="TaskResultMap">

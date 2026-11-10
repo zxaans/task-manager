@@ -28,8 +28,9 @@ public class ReminderScanJob {
     public void scan() {
         try {
             ReminderScanner.ScanResult result = reminderScanner.scanOnce();
-            if (result.expired() > 0 || result.sent() > 0) {
-                log.info("提醒扫描完成: 作废 {} 条, 发出 {} 条", result.expired(), result.sent());
+            if (result.expired() > 0 || result.sent() > 0 || result.repeatSent() > 0) {
+                log.info("提醒扫描完成: 作废 {} 条, 一次性发出 {} 条, 循环发出 {} 条",
+                        result.expired(), result.sent(), result.repeatSent());
             }
         } catch (RuntimeException e) {
             // 调度线程里抛异常会静默终止后续执行，必须自己兜住

@@ -4,7 +4,9 @@ import com.example.taskmanager.constant.Constants;
 import com.example.taskmanager.entity.Notification;
 import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.mapper.NotificationMapper;
+import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.mapper.TaskMapper;
+import com.example.taskmanager.util.PeriodCalculator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -12,6 +14,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -36,17 +40,20 @@ public class ReminderScanner {
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final TaskMapper taskMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
     private final NotificationMapper notificationMapper;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
     private final int batchSize;
 
     public ReminderScanner(TaskMapper taskMapper,
+                           TaskCompletionMapper taskCompletionMapper,
                            NotificationMapper notificationMapper,
                            Clock clock,
                            PlatformTransactionManager transactionManager,
                            @Value("${task.reminder.batch-size:100}") int batchSize) {
         this.taskMapper = taskMapper;
+        this.taskCompletionMapper = taskCompletionMapper;
         this.notificationMapper = notificationMapper;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
@@ -62,7 +69,8 @@ public class ReminderScanner {
         LocalDateTime now = LocalDateTime.now(clock);
         int expired = expireStale(now);
         int sent = sendDue(now);
-        return new ScanResult(expired, sent);
+        int repeatSent = sendRepeatDue(now);
+        return new ScanResult(expired, sent, repeatSent);
     }
 
     private int expireStale(LocalDateTime now) {
@@ -144,6 +152,85 @@ public class ReminderScanner {
         log.info("提醒已发出: taskId={}, userId={}, remindAt={}", row.getId(), row.getUserId(), remindAt);
     }
 
+    /**
+     * 第三趟：循环任务的提前提醒
+     *
+     * 窗口是滚动的，提醒点必须现算，所以整批捞出来在 Java 里判断；
+     * 单个任务只是「有没有设置提前量」，量不大。
+     */
+    private int sendRepeatDue(LocalDateTime now) {
+        List<Task> rows = taskMapper.selectRepeatReminders();
+        int done = 0;
+        for (Task row : rows) {
+            try {
+                Boolean sent = transactionTemplate.execute(status -> sendRepeatOne(row, now));
+                if (Boolean.TRUE.equals(sent)) {
+                    done++;
+                }
+            } catch (RuntimeException e) {
+                log.warn("循环提醒失败，跳过: taskId={}, err={}", row.getId(), e.getMessage());
+            }
+        }
+        return done;
+    }
+
+    /**
+     * @return true 表示这次真的写了一条通知
+     */
+    private boolean sendRepeatOne(Task row, LocalDateTime now) {
+        int interval = row.getRepeatIntervalDays();
+        LocalDate today = LocalDate.now(clock);
+        LocalDate periodStart = PeriodCalculator.periodStart(today, row.getRepeatAnchorDate(), interval);
+        if (periodStart == null) {
+            // 周期还没开始，没有提醒点
+            return false;
+        }
+
+        LocalDateTime nextReset = PeriodCalculator.periodEnd(periodStart, interval).atStartOfDay();
+        LocalDateTime remindPoint = nextReset.minusMinutes(row.getRemindBeforeMinutes());
+        if (now.isBefore(remindPoint)) {
+            return false;
+        }
+
+        // 本期已完成就不打扰；窗口没结束时提醒点已过也照发，迟到比没有强
+        if (taskCompletionMapper.countByTaskAndPeriod(row.getId(), periodStart) > 0) {
+            return false;
+        }
+
+        notificationMapper.insertIgnore(Notification.builder()
+                .userId(row.getUserId())
+                .taskId(row.getId())
+                .type(Constants.NotificationType.TASK_REMIND)
+                .title("任务提醒")
+                .content("任务「" + row.getTitle() + "」本期还有 "
+                        + formatLeft(nextReset, now) + " 到期，别忘了做")
+                .dedupKey("task:" + row.getId() + ":period:" + periodStart + ":before")
+                .readAt(null)
+                .createdAt(now)
+                .build());
+
+        log.info("循环提醒已发出: taskId={}, userId={}, 窗口={}",
+                row.getId(), row.getUserId(), periodStart);
+        return true;
+    }
+
+    /**
+     * 剩余时间分档：≥48 小时说天，≥1 小时说小时，其余说分钟
+     */
+    private String formatLeft(LocalDateTime nextReset, LocalDateTime now) {
+        long minutes = Duration.between(now, nextReset).toMinutes();
+        if (minutes < 0) {
+            minutes = 0;
+        }
+        if (minutes >= 48 * 60) {
+            return (minutes / (24 * 60)) + " 天";
+        }
+        if (minutes >= 60) {
+            return (minutes / 60) + " 小时";
+        }
+        return minutes + " 分钟";
+    }
+
     private String dedupKey(Long taskId, LocalDateTime remindAt, boolean missed) {
         long epochSecond = remindAt.atZone(Constants.Period.ZONE).toEpochSecond();
         return missed
@@ -154,9 +241,10 @@ public class ReminderScanner {
     /**
      * 一轮扫描的结果
      *
-     * @param expired 作废条数
-     * @param sent    发出条数
+     * @param expired    作废条数
+     * @param sent       一次性提醒发出条数
+     * @param repeatSent 循环提醒发出条数
      */
-    public record ScanResult(int expired, int sent) {
+    public record ScanResult(int expired, int sent, int repeatSent) {
     }
 }

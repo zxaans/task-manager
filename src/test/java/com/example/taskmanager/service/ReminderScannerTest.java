@@ -111,6 +111,55 @@ class ReminderScannerTest {
         assertEquals(0, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
     }
 
+    /* ---------------- 循环提醒 ---------------- */
+
+    @Test
+    void repeatReminderShouldFireWhenPointReached() {
+        // 每天一轮、提前 1440 分钟：提醒点正好是今天 00:00，现在早已过
+        long taskId = insertRepeatTask(1, java.time.LocalDate.now(), 1440);
+
+        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+
+        assertEquals(1, result.repeatSent());
+        assertEquals(1, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
+    }
+
+    @Test
+    void repeatReminderShouldWaitBeforePoint() {
+        // 每周、提前 60 分钟：下次重置在 7 天后，远没到
+        long taskId = insertRepeatTask(7, java.time.LocalDate.now(), 60);
+
+        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+
+        assertEquals(0, result.repeatSent());
+        assertEquals(0, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
+    }
+
+    @Test
+    void repeatReminderShouldSkipCompletedPeriod() {
+        long taskId = insertRepeatTask(1, java.time.LocalDate.now(), 1440);
+        Long userId = jdbcTemplate.queryForObject("SELECT user_id FROM task WHERE id = ?", Long.class, taskId);
+        jdbcTemplate.update("INSERT INTO task_completion "
+                        + "(task_id, user_id, period_start_date, completed_at) VALUES (?, ?, ?, NOW(3))",
+                taskId, userId, java.time.LocalDate.now());
+
+        ReminderScanner.ScanResult result = reminderScanner.scanOnce();
+
+        assertEquals(0, result.repeatSent());
+        assertEquals(0, countByTask(taskId, Constants.NotificationType.TASK_REMIND, false));
+    }
+
+    @Test
+    void repeatReminderShouldDedupWithinSamePeriod() {
+        long taskId = insertRepeatTask(1, java.time.LocalDate.now(), 1440);
+
+        reminderScanner.scanOnce();
+        reminderScanner.scanOnce();
+
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE task_id = ?", Integer.class, taskId));
+    }
+
     /* ---------------- 工具 ---------------- */
 
     private long insertTask(LocalDateTime remindAt) {
@@ -119,6 +168,16 @@ class ReminderScannerTest {
                         + "(user_id, title, status, priority, remind_at, create_time, update_time) "
                         + "VALUES (?, ?, 0, 1, ?, NOW(), NOW())",
                 userId, "扫描用例-" + UUID.randomUUID(), remindAt);
+        return jdbcTemplate.queryForObject("SELECT MAX(id) FROM task", Long.class);
+    }
+
+    private long insertRepeatTask(int intervalDays, java.time.LocalDate anchor, int beforeMinutes) {
+        Long userId = jdbcTemplate.queryForObject("SELECT MIN(id) FROM sys_user", Long.class);
+        jdbcTemplate.update("INSERT INTO task "
+                        + "(user_id, title, status, priority, repeat_interval_days, repeat_anchor_date, "
+                        + "remind_before_minutes, create_time, update_time) "
+                        + "VALUES (?, ?, 0, 1, ?, ?, ?, NOW(), NOW())",
+                userId, "循环扫描-" + UUID.randomUUID(), intervalDays, anchor, beforeMinutes);
         return jdbcTemplate.queryForObject("SELECT MAX(id) FROM task", Long.class);
     }
 

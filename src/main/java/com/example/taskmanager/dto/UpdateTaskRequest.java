@@ -1,5 +1,6 @@
 package com.example.taskmanager.dto;
 
+import com.example.taskmanager.constant.Constants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -69,4 +70,18 @@ public class UpdateTaskRequest {
      */
     @Schema(description = "是否清空提醒；true 表示不再提醒，false 等于没传", example = "false")
     private Boolean clearRemindAt;
+
+    /**
+     * 循环任务提前提醒：在下次重置前多少分钟提醒
+     */
+    @Min(value = 1, message = "提前提醒必须在 1 分钟以上")
+    @Max(value = Constants.Reminder.MAX_BEFORE_MINUTES, message = "提前提醒不能超过 7 天")
+    @Schema(description = "循环任务提前提醒的分钟数，1-10080；一次性任务请用 remindAt", example = "1440")
+    private Integer remindBeforeMinutes;
+
+    /**
+     * 清空循环任务的提前提醒。和 remindBeforeMinutes 互斥
+     */
+    @Schema(description = "是否清空循环提前提醒；true 表示不再提醒，false 等于没传", example = "false")
+    private Boolean clearRemindBefore;
 }

@@ -208,6 +208,12 @@ public class Constants {
 
         /** 通知保留天数，到期连未读一起删 */
         public static final int RETENTION_DAYS = 90;
+
+        /** 循环任务提前提醒的绝对上限：7 天 */
+        public static final int MAX_BEFORE_MINUTES = 7 * 24 * 60;
+
+        /** 一天的分钟数，校验「提前量不能超过区间长度」用 */
+        public static final int MINUTES_PER_DAY = 24 * 60;
     }
 
     /**

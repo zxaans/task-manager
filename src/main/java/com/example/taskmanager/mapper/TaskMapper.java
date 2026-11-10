@@ -85,6 +85,21 @@ public interface TaskMapper {
      */
     int clearReminderAll(@Param("id") Long id, @Param("userId") Long userId);
 
+    /** 设置循环任务提前提醒 */
+    int updateRemindBefore(@Param("id") Long id,
+                           @Param("userId") Long userId,
+                           @Param("minutes") Integer minutes);
+
+    /** 清掉循环任务提前提醒（转一次性、用户主动清空） */
+    int clearRemindBefore(@Param("id") Long id, @Param("userId") Long userId);
+
+    /**
+     * 扫描：所有设置了提前提醒的循环任务
+     *
+     * 窗口是滚动的，提醒点必须现算，所以整批捞出来在 Java 里判断。
+     */
+    java.util.List<Task> selectRepeatReminders();
+
     /**
      * 扫描：超过 24 小时还没发出的陈旧提醒
      *

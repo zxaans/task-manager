@@ -204,6 +204,93 @@ class TaskRemindTest {
         assertNull(remindedAtOf(id));
     }
 
+    /* ---------------- 循环提前提醒 ---------------- */
+
+    @Test
+    void createRepeatWithRemindBeforeShouldSucceed() throws Exception {
+        String token = login();
+        long id = createRepeatWithBefore(token, "提前一天", 1440);
+
+        mockMvc.perform(get("/tasks/" + id).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.remindBeforeMinutes").value(1440));
+    }
+
+    @Test
+    void remindBeforeOnOneOffShouldFail() throws Exception {
+        createRaw(login(), "{\"title\":\"一次性带提前量\",\"remindBeforeMinutes\":60}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
+    void remindAtOnRepeatShouldFail() throws Exception {
+        createRaw(login(), "{\"title\":\"循环带绝对时间\",\"repeatIntervalDays\":7,\"repeatAnchorDate\":\""
+                + PeriodCalculator.today() + "\",\"remindAt\":\""
+                + FMT.format(LocalDateTime.now().plusHours(2)) + "\"}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
+    void bothRemindFieldsShouldFail() throws Exception {
+        String token = login();
+        long id = createRepeatWithBefore(token, "两个都给", 60);
+
+        updateRaw(token, id, "{\"remindBeforeMinutes\":120,\"remindAt\":\""
+                + FMT.format(LocalDateTime.now().plusHours(2)) + "\"}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
+    void remindBeforeLongerThanIntervalShouldFail() throws Exception {
+        // 每天的任务想提前 2 天：提醒点会落进上一个窗口
+        createRaw(login(), "{\"title\":\"每天提前两天\",\"repeatIntervalDays\":1,\"repeatAnchorDate\":\""
+                + PeriodCalculator.today() + "\",\"remindBeforeMinutes\":2880}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
+    void shrinkingIntervalBelowExistingRemindBeforeShouldFail() throws Exception {
+        String token = login();
+        long id = createRepeatWithBefore(token, "七天提前两天", 2880);
+
+        // 区间从 7 天改成 1 天，存量 2880 越界，必须拒绝而不是静默夹取
+        updateRaw(token, id, "{\"repeatIntervalDays\":1,\"repeatAnchorDate\":\""
+                + PeriodCalculator.today() + "\"}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
+    }
+
+    @Test
+    void clearRepeatShouldClearRemindBefore() throws Exception {
+        String token = login();
+        long id = createRepeatWithBefore(token, "转一次性", 1440);
+
+        updateRaw(token, id, "{\"clearRepeat\":true}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.remindBeforeMinutes").value(nullValue()));
+
+        assertNull(jdbcTemplate.queryForObject(
+                "SELECT remind_before_minutes FROM task WHERE id = ?", Integer.class, id));
+    }
+
+    @Test
+    void clearRemindBeforeShouldWork() throws Exception {
+        String token = login();
+        long id = createRepeatWithBefore(token, "清空提前量", 1440);
+
+        updateRaw(token, id, "{\"clearRemindBefore\":true}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andExpect(jsonPath("$.data.remindBeforeMinutes").value(nullValue()));
+    }
+
+    private long createRepeatWithBefore(String token, String title, int minutes) throws Exception {
+        ResultActions actions = createRaw(token, "{\"title\":\"" + title
+                + "\",\"repeatIntervalDays\":7,\"repeatAnchorDate\":\"" + PeriodCalculator.today()
+                + "\",\"remindBeforeMinutes\":" + minutes + "}")
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+        Number id = JsonPath.read(actions.andReturn().getResponse().getContentAsString(), "$.data.id");
+        return id.longValue();
+    }
+
     /* ---------------- 工具 ---------------- */
 
     private String login() throws Exception {

@@ -1,5 +1,6 @@
 package com.example.taskmanager.dto;
 
+import com.example.taskmanager.constant.Constants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -46,4 +47,12 @@ public class CreateTaskRequest {
      */
     @Schema(description = "提醒时间，ISO-8601 本地时间；只有一次性任务能设", example = "2026-11-12T09:00:00")
     private LocalDateTime remindAt;
+
+    /**
+     * 循环任务提前提醒：在下次重置前多少分钟提醒，和周期字段同时出现才有效
+     */
+    @Min(value = 1, message = "提前提醒必须在 1 分钟以上")
+    @Max(value = Constants.Reminder.MAX_BEFORE_MINUTES, message = "提前提醒不能超过 7 天")
+    @Schema(description = "循环任务提前提醒的分钟数，1-10080；一次性任务请用 remindAt", example = "1440")
+    private Integer remindBeforeMinutes;
 }
