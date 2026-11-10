@@ -75,6 +75,7 @@ public class TaskController {
                 .priority(request.getPriority())
                 .repeatIntervalDays(request.getRepeatIntervalDays())
                 .repeatAnchorDate(request.getRepeatAnchorDate())
+                .remindAt(request.getRemindAt())
                 .build();
         TaskView created = taskService.create(userId, task);
         return Result.success(created);
@@ -122,9 +123,11 @@ public class TaskController {
                 .priority(request.getPriority())
                 .repeatIntervalDays(request.getRepeatIntervalDays())
                 .repeatAnchorDate(request.getRepeatAnchorDate())
+                .remindAt(request.getRemindAt())
                 .build();
         TaskView updated = taskService.update(userId, task, request.getPassword(),
-                Boolean.TRUE.equals(request.getClearRepeat()));
+                Boolean.TRUE.equals(request.getClearRepeat()),
+                Boolean.TRUE.equals(request.getClearRemindAt()));
         return Result.success(updated);
     }
 

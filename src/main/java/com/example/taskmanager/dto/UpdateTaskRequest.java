@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * 更新任务请求
@@ -56,4 +57,16 @@ public class UpdateTaskRequest {
      */
     @Schema(description = "是否关闭循环；true 表示变回一次性任务，false 等于没传", example = "false")
     private Boolean clearRepeat;
+
+    /**
+     * 提醒时间：和 clearRemindAt 互斥；与旧值相同则原样保留，哪怕是过去的时间
+     */
+    @Schema(description = "提醒时间，ISO-8601 本地时间；与库中旧值相同则不校验是否已过期", example = "2026-11-12T09:00:00")
+    private LocalDateTime remindAt;
+
+    /**
+     * 清空提醒。和 remindAt 互斥
+     */
+    @Schema(description = "是否清空提醒；true 表示不再提醒，false 等于没传", example = "false")
+    private Boolean clearRemindAt;
 }

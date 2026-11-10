@@ -93,6 +93,21 @@ public class Task {
     private java.time.LocalDate repeatAnchorDate;
 
     /**
+     * 提醒时刻；NULL 表示没有提醒
+     * 只有一次性任务能设。已发出（remindedAt 非空）后这里不清，
+     * 留着给编辑弹窗回显，清空走专用 SQL
+     */
+    @TableField("remind_at")
+    private LocalDateTime remindAt;
+
+    /**
+     * 已经发出提醒的时刻；NULL 表示还没发
+     * 只表示"发过"，过期作废靠清 remindAt，一列只有一种语义
+     */
+    @TableField("reminded_at")
+    private LocalDateTime remindedAt;
+
+    /**
      * 创建时间
      * 插入时自动填充，不手动设置
      */

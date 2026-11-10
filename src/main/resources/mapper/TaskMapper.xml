@@ -28,6 +28,8 @@
         <result column="priority" property="priority" jdbcType="INTEGER"/>
         <result column="repeat_interval_days" property="repeatIntervalDays" jdbcType="INTEGER"/>
         <result column="repeat_anchor_date" property="repeatAnchorDate" jdbcType="DATE"/>
+        <result column="remind_at" property="remindAt" jdbcType="TIMESTAMP"/>
+        <result column="reminded_at" property="remindedAt" jdbcType="TIMESTAMP"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
     </resultMap>
@@ -39,7 +41,8 @@
     -->
     <sql id="Base_Column_List">
         id, user_id, title, description, status, priority,
-        repeat_interval_days, repeat_anchor_date, create_time, update_time
+        repeat_interval_days, repeat_anchor_date, remind_at, reminded_at,
+        create_time, update_time
     </sql>
 
     <!-- 
@@ -65,6 +68,7 @@
             <if test="priority != null">priority,</if>
             <if test="repeatIntervalDays != null">repeat_interval_days,</if>
             <if test="repeatAnchorDate != null">repeat_anchor_date,</if>
+            <if test="remindAt != null">remind_at,</if>
             create_time,
             update_time
         </trim>
@@ -76,6 +80,7 @@
             <if test="priority != null">#{priority},</if>
             <if test="repeatIntervalDays != null">#{repeatIntervalDays},</if>
             <if test="repeatAnchorDate != null">#{repeatAnchorDate},</if>
+            <if test="remindAt != null">#{remindAt},</if>
             NOW(),
             NOW()
         </trim>
@@ -134,6 +139,82 @@
             repeat_anchor_date = NULL,
             update_time = NOW()
         WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!-- 改提醒时间：同时把"已发"标记清掉，等于重新开一张票 -->
+    <update id="updateReminder">
+        UPDATE task
+        SET remind_at = #{remindAt},
+            reminded_at = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!-- 一次性完成：提醒没了，但 reminded_at 保留 -->
+    <update id="clearRemindAt">
+        UPDATE task
+        SET remind_at = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!-- 用户主动清空、或任务转成循环：两列一起清 -->
+    <update id="clearReminderAll">
+        UPDATE task
+        SET remind_at = NULL,
+            reminded_at = NULL,
+            update_time = NOW()
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <!-- 扫描：陈旧提醒。只取作废要用的列 -->
+    <select id="selectExpiredReminders" resultMap="TaskResultMap">
+        SELECT id, user_id, title, remind_at
+        FROM task
+        WHERE remind_at IS NOT NULL
+          AND remind_at &lt; #{cutoff}
+          AND reminded_at IS NULL
+          AND status &lt;&gt; 2
+          AND repeat_interval_days IS NULL
+        ORDER BY remind_at
+        LIMIT #{limit}
+    </select>
+
+    <!-- 扫描：到点提醒 -->
+    <select id="selectDueReminders" resultMap="TaskResultMap">
+        SELECT id, user_id, title, remind_at, status
+        FROM task
+        WHERE remind_at IS NOT NULL
+          AND remind_at &lt;= #{now}
+          AND reminded_at IS NULL
+          AND status &lt;&gt; 2
+          AND repeat_interval_days IS NULL
+        ORDER BY remind_at
+        LIMIT #{limit}
+    </select>
+
+    <!-- 占位作废：条件更新，0 行说明期间被改/被完成/被转循环 -->
+    <update id="claimExpired">
+        UPDATE task
+        SET remind_at = NULL,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND remind_at = #{remindAt}
+          AND reminded_at IS NULL
+          AND status &lt;&gt; 2
+          AND repeat_interval_days IS NULL
+    </update>
+
+    <!-- 占位发行：remind_at 保留给编辑弹窗回显，只打 reminded_at -->
+    <update id="claimDue">
+        UPDATE task
+        SET reminded_at = #{now},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND reminded_at IS NULL
+          AND remind_at = #{remindAt}
+          AND status &lt;&gt; 2
+          AND repeat_interval_days IS NULL
     </update>
 
     <!--

@@ -16,6 +16,7 @@ import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.AuthService;
 import com.example.taskmanager.service.LoginAttemptService;
+import com.example.taskmanager.service.NotificationService;
 import com.example.taskmanager.service.RefreshTokenService;
 import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.service.UserPasswordVerifier;
@@ -54,6 +55,7 @@ public class AuthServiceImpl implements AuthService {
     private final TaskCompletionMapper taskCompletionMapper;
     private final LoginAttemptService loginAttemptService;
     private final RefreshTokenService refreshTokenService;
+    private final NotificationService notificationService;
 
     @Override
     @Transactional
@@ -320,8 +322,10 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(Constants.ErrorCode.ACCOUNT_CONFIRM_MISMATCH, "用户名不匹配，账号未注销");
         }
 
-        // 3. 先清任务和 refresh 记录，再删账号；三步同一个事务
-        // 完成记录表没有外键，必须显式删，否则删完任务会留下孤儿行
+        // 3. 先清通知、任务和 refresh 记录，再删账号；几步同一个事务
+        //    完成记录表没有外键，必须显式删，否则删完任务会留下孤儿行
+        //    通知没有外键，理由一样；顺序照设计定的「通知 -> 任务 -> 账号」
+        notificationService.deleteAllForUser(userId);
         taskCompletionMapper.deleteByUserId(userId);
         int deletedTasks = taskMapper.deleteByUserId(userId);
         refreshTokenService.deleteAllForUser(userId);

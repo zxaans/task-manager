@@ -190,6 +190,35 @@ public class Constants {
     }
 
     /**
+     * 站内通知类型
+     */
+    public static class NotificationType {        /** 到点提醒：未读，进徽章 */
+        public static final String TASK_REMIND = "TASK_REMIND";
+
+        /** 超过 24 小时没发出去，作废留痕：写库时就是已读，不进徽章 */
+        public static final String TASK_REMIND_MISSED = "TASK_REMIND_MISSED";
+    }
+
+    /**
+     * 提醒扫描与通知保留
+     */
+    public static class Reminder {
+        /** 超过这么久还没发出去，就不补发了，改写作废通知 */
+        public static final int EXPIRE_HOURS = 24;
+
+        /** 通知保留天数，到期连未读一起删 */
+        public static final int RETENTION_DAYS = 90;
+    }
+
+    /**
+     * 通知列表分页
+     */
+    public static class Notification {
+        public static final int DEFAULT_PAGE_SIZE = 20;
+        public static final int MAX_PAGE_SIZE = 50;
+    }
+
+    /**
      * 分页默认参数
      */
     public static class Page {

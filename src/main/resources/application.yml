@@ -127,6 +127,16 @@ task:
     todo: 0                                       # 待办状态码
     doing: 1                                      # 进行中状态码
     done: 2                                       # 已完成状态码
+  # 站内提醒
+  reminder:
+    scan-enabled: true
+    scan-interval-ms: 60000                       # 扫描间隔：60 秒一轮
+    batch-size: 100                               # 每轮最多处理多少条
+    cleanup:
+      enabled: true
+      cron: "0 40 3 * * *"                        # 每天凌晨 3:40
+      batch-size: 1000                            # 单批删除上限
+      max-batches: 10                             # 一次任务最多删多少批
 
 # 登录失败限流（按用户名 + 来源 IP 两个维度计数，计数存 Redis）
 auth:

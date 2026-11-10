@@ -46,14 +46,15 @@ public interface TaskService {
     /**
      * 更新当前用户的任务
      *
-     * @param userId      当前登录用户ID
-     * @param task        任务实体（必须包含 id，其他字段选填）
-     * @param password    登录密码；仅当把高优先级降成低/中时校验
-     * @param clearRepeat 是否关闭循环；true 时周期两列一起置空
+     * @param userId        当前登录用户ID
+     * @param task          任务实体（必须包含 id，其他字段选填）
+     * @param password      登录密码；仅当把高优先级降成低/中时校验
+     * @param clearRepeat   是否关闭循环；true 时周期两列一起置空
+     * @param clearRemindAt 是否清空提醒；true 时 remind_at / reminded_at 一起置空
      * @return 更新后的任务
-     * @throws com.example.taskmanager.exception.BusinessException 任务不存在、状态非法、周期参数不配套、降级未带密码等
+     * @throws com.example.taskmanager.exception.BusinessException 任务不存在、状态非法、周期参数不配套、提醒与周期/状态冲突、降级未带密码等
      */
-    TaskView update(Long userId, Task task, String password, boolean clearRepeat);
+    TaskView update(Long userId, Task task, String password, boolean clearRepeat, boolean clearRemindAt);
 
     /**
      * 删除当前用户的任务

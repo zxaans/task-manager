@@ -60,6 +60,63 @@ public interface TaskMapper {
     int clearRepeat(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
+     * 设置新提醒并清掉"已发"标记
+     *
+     * 改过提醒时间就等于重新开一张票：旧的那个 reminded_at 不再代表新时间。
+     *
+     * @param id       任务ID
+     * @param userId   当前登录用户ID
+     * @param remindAt 新的提醒时刻
+     * @return 影响行数
+     */
+    int updateReminder(@Param("id") Long id,
+                       @Param("userId") Long userId,
+                       @Param("remindAt") java.time.LocalDateTime remindAt);
+
+    /**
+     * 清掉提醒时间，保留 reminded_at
+     *
+     * 一次性任务完成时用：提醒没了，但"曾经发过"这件事留着不影响什么。
+     */
+    int clearRemindAt(@Param("id") Long id, @Param("userId") Long userId);
+
+    /**
+     * 两列一起清：用户主动清空提醒、任务转成循环
+     */
+    int clearReminderAll(@Param("id") Long id, @Param("userId") Long userId);
+
+    /**
+     * 扫描：超过 24 小时还没发出的陈旧提醒
+     *
+     * 只取作废需要的最小列，别把整行读出来。
+     */
+    java.util.List<Task> selectExpiredReminders(@Param("cutoff") java.time.LocalDateTime cutoff,
+                                                @Param("limit") int limit);
+
+    /**
+     * 扫描：到点该发的提醒
+     */
+    java.util.List<Task> selectDueReminders(@Param("now") java.time.LocalDateTime now,
+                                            @Param("limit") int limit);
+
+    /**
+     * 占位作废：把 remind_at 清掉
+     *
+     * 条件带 remindAt 防止批处理间隙用户改了时间；带 reminded_at IS NULL 与
+     * status / repeat 条件防止期间被完成或转成循环。影响 0 行说明这条已经不该处理。
+     */
+    int claimExpired(@Param("id") Long id, @Param("remindAt") java.time.LocalDateTime remindAt);
+
+    /**
+     * 占位发行：把 reminded_at 打上
+     *
+     * 与 claimExpired 共用同一组条件，0 行就跳过。
+     */
+    int claimDue(@Param("id") Long id,
+                 @Param("remindAt") java.time.LocalDateTime remindAt,
+                 @Param("now") java.time.LocalDateTime now);
+
+    /**
      * 根据 ID 与所属用户删除任务
      *
      * @param id     任务ID

@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * 创建任务请求
@@ -39,4 +40,10 @@ public class CreateTaskRequest {
 
     @Schema(description = "周期起始日（首个窗口第一天），和 repeatIntervalDays 必须同时出现", example = "2026-11-02")
     private LocalDate repeatAnchorDate;
+
+    /**
+     * 提醒时间：第一版只支持一次性任务，和周期字段同时出现直接 10001
+     */
+    @Schema(description = "提醒时间，ISO-8601 本地时间；只有一次性任务能设", example = "2026-11-12T09:00:00")
+    private LocalDateTime remindAt;
 }

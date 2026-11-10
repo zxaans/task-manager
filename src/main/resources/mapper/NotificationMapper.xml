@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  通知映射文件
+  对应接口：com.example.taskmanager.mapper.NotificationMapper
+-->
+<mapper namespace="com.example.taskmanager.mapper.NotificationMapper">
+
+    <resultMap id="NotificationResultMap" type="com.example.taskmanager.entity.Notification">
+        <id column="id" property="id" jdbcType="BIGINT"/>
+        <result column="user_id" property="userId" jdbcType="BIGINT"/>
+        <result column="task_id" property="taskId" jdbcType="BIGINT"/>
+        <result column="type" property="type" jdbcType="VARCHAR"/>
+        <result column="title" property="title" jdbcType="VARCHAR"/>
+        <result column="content" property="content" jdbcType="VARCHAR"/>
+        <result column="dedup_key" property="dedupKey" jdbcType="VARCHAR"/>
+        <result column="read_at" property="readAt" jdbcType="TIMESTAMP"/>
+        <result column="created_at" property="createdAt" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id, user_id, task_id, type, title, content, dedup_key, read_at, created_at
+    </sql>
+
+    <!-- 唯一键冲突时把 id 写回自己，等价于"已经发过，什么都不做" -->
+    <insert id="insertIgnore" parameterType="com.example.taskmanager.entity.Notification">
+        INSERT INTO notification (user_id, task_id, type, title, content, dedup_key, read_at, created_at)
+        VALUES (#{userId}, #{taskId}, #{type}, #{title}, #{content}, #{dedupKey}, #{readAt}, #{createdAt})
+        ON DUPLICATE KEY UPDATE id = id
+    </insert>
+
+    <!-- 排序固定 created_at DESC, id DESC，保证同一毫秒内的顺序稳定 -->
+    <select id="selectPage" resultMap="NotificationResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM notification
+        <where>
+            user_id = #{userId}
+            <if test="unreadOnly">
+                AND read_at IS NULL
+            </if>
+        </where>
+        ORDER BY created_at DESC, id DESC
+    </select>
+
+    <select id="countUnread" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM notification
+        WHERE user_id = #{userId}
+          AND read_at IS NULL
+    </select>
+
+    <select id="selectById" resultMap="NotificationResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM notification
+        WHERE id = #{id}
+          AND user_id = #{userId}
+    </select>
+
+    <update id="markRead">
+        UPDATE notification
+        SET read_at = #{now}
+        WHERE id = #{id}
+          AND user_id = #{userId}
+          AND read_at IS NULL
+    </update>
+
+    <update id="markAllRead">
+        UPDATE notification
+        SET read_at = #{now}
+        WHERE user_id = #{userId}
+          AND read_at IS NULL
+    </update>
+
+    <delete id="deleteByUserId">
+        DELETE FROM notification WHERE user_id = #{userId}
+    </delete>
+
+    <delete id="deleteUnreadByTask">
+        DELETE FROM notification
+        WHERE user_id = #{userId}
+          AND task_id = #{taskId}
+          AND type = #{type}
+          AND read_at IS NULL
+    </delete>
+
+    <delete id="deleteCreatedBefore">
+        DELETE FROM notification
+        WHERE created_at &lt; #{cutoff}
+        ORDER BY id
+        LIMIT #{limit}
+    </delete>
+
+</mapper>
