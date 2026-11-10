@@ -11,6 +11,16 @@ spring:
   application:
     name: task-manager                        # 应用名称，用于注册中心、日志标识
 
+  # 静态资源：让浏览器每次都回来问一句"变了没"
+  # 页面是手写的、没有构建指纹，不设这个浏览器会按启发式规则自己缓存几十分钟，
+  # 改完 js 刷新还是旧脚本。no-cache 不是不缓存，是每次都拿 If-Modified-Since 验一次，
+  # 没变就回 304，代价只有一次空请求。
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true
+
   # Redis：只用来存 token 黑名单
   # 超时故意设短：Redis 不可用时尽早失败，别让每个请求都卡在连接上
   data:
