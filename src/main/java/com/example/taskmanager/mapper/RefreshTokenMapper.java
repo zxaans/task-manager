@@ -63,6 +63,18 @@ public interface RefreshTokenMapper {
                             @Param("now") LocalDateTime now,
                             @Param("revokedBefore") LocalDateTime revokedBefore);
 
+    /**
+     * 全局清理过期/老作废行，定时任务用
+     *
+     * 带 LIMIT 是为了分批删：一次删太多会长时间持锁，阻塞白天的刷新请求。
+     * 调用方循环到影响行数小于 limit 为止。
+     *
+     * @param limit 单次最多删多少行
+     */
+    int deleteStale(@Param("now") LocalDateTime now,
+                    @Param("revokedBefore") LocalDateTime revokedBefore,
+                    @Param("limit") int limit);
+
     /** 取该用户的全部链 ID，用于顺手清宽限缓存 */
     List<String> selectFamilyIdsByUserId(@Param("userId") Long userId);
 }

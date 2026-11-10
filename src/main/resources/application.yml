@@ -127,6 +127,12 @@ auth:
     max-attempts: 5        # 同一用户名连续失败几次后锁定
     ip-max-attempts: 20    # 同一来源 IP 连续失败几次后锁定；NAT 后面人多，阈值要大一些
     lock-minutes: 15       # 锁定时长；每次失败都会续期
+  # refresh token 老行清理：登录时清自己，定时任务兜底清休眠用户的残留
+  refresh-cleanup:
+    enabled: true
+    cron: "0 30 3 * * *"   # 每天凌晨 3:30
+    batch-size: 2000       # 单条 DELETE 的上限，分批删避免长事务锁表
+    max-batches: 10        # 一次任务最多删多少批，防止启动时被历史数据拖住
 
 # JWT 配置
 # 密钥故意不给默认值：未配置时 JwtUtil 启动即失败，避免带着弱密钥上线

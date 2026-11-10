@@ -88,4 +88,13 @@
         WHERE user_id = #{userId}
     </select>
 
+    <delete id="deleteStale">
+        DELETE FROM refresh_token
+        WHERE expires_at &lt; #{now}
+           OR family_expires_at &lt; #{now}
+           OR (revoked_at IS NOT NULL AND revoked_at &lt; #{revokedBefore})
+        ORDER BY id
+        LIMIT #{limit}
+    </delete>
+
 </mapper>

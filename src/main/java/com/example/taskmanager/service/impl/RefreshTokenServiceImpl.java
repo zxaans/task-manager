@@ -209,6 +209,14 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         refreshTokenMapper.deleteStaleByUserId(userId, now, revokedBefore);
     }
 
+    @Override
+    @Transactional
+    public int cleanupExpired(int batchSize) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime revokedBefore = now.minusDays(jwtProperties.getRefresh().getExpirationDays());
+        return refreshTokenMapper.deleteStale(now, revokedBefore, batchSize);
+    }
+
     /**
      * 事务没提交成功就把刚写的宽限缓存删掉
      *

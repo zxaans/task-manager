@@ -44,6 +44,14 @@ public interface RefreshTokenService {
     void cleanupForUser(Long userId);
 
     /**
+     * 全局清理过期/老作废行，定时任务用
+     *
+     * @param batchSize 单次 DELETE 的上限
+     * @return 实际删除行数；小于 batchSize 说明这轮已经清干净
+     */
+    int cleanupExpired(int batchSize);
+
+    /**
      * 轮换结果
      *
      * @param user       票对应的用户（过滤器查过一次，这里顺手返回，省一次查询）
