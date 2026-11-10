@@ -67,6 +67,7 @@ class NotificationApiTest {
     void unreadCountShouldOnlyCountUnread() throws Exception {
         String token = login();
         long userId = userIdOf(token);
+        clearNotifications(userId);
         insertNotification(userId, "提醒一", null);
         insertNotification(userId, "提醒二", LocalDateTime.now());
 
@@ -80,6 +81,7 @@ class NotificationApiTest {
     void listShouldReturnNewestFirstAndRespectUnreadOnly() throws Exception {
         String token = login();
         long userId = userIdOf(token);
+        clearNotifications(userId);
         insertNotificationAt(userId, "旧的", LocalDateTime.now().minusHours(2), LocalDateTime.now());
         insertNotificationAt(userId, "新的", LocalDateTime.now(), null);
 
@@ -109,6 +111,12 @@ class NotificationApiTest {
     }
 
     @Test
+    void listWithoutTokenShouldBeRejected() throws Exception {
+        mockMvc.perform(get("/notifications"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void markReadOnOthersNotificationShouldFail() throws Exception {
         long adminId = jdbcTemplate.queryForObject("SELECT id FROM sys_user WHERE username = 'admin'",
                 Long.class);
@@ -123,6 +131,7 @@ class NotificationApiTest {
     void readAllShouldClearUnread() throws Exception {
         String token = login();
         long userId = userIdOf(token);
+        clearNotifications(userId);
         insertNotification(userId, "一", null);
         insertNotification(userId, "二", null);
 
@@ -205,6 +214,11 @@ class NotificationApiTest {
     private int countById(long id) {
         return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notification WHERE id = ?",
                 Integer.class, id);
+    }
+
+    /** 开发库里可能留着真机验证产生的通知，断言前先清干净，别让测试依赖残留数据 */
+    private void clearNotifications(long userId) {
+        jdbcTemplate.update("DELETE FROM notification WHERE user_id = ?", userId);
     }
 
     private ResultActions readNotification(String token, long id) throws Exception {
