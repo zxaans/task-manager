@@ -1232,3 +1232,128 @@
   background: #eef3f9;
   color: var(--ink-400);
 }
+
+/* ==========================================================================
+   站内提醒
+   ========================================================================== */
+
+.notify-btn {
+  position: relative;
+}
+
+.notify-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.notify-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(15, 23, 42, 0.32);
+}
+
+.notify-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 61;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, 92vw);
+  background: #fff;
+  box-shadow: -14px 0 34px rgba(15, 23, 42, 0.12);
+  transform: translateX(100%);
+  transition: transform 0.22s ease;
+}
+
+.notify-drawer.is-open {
+  transform: translateX(0);
+}
+
+.notify-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notify-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.notify-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notify-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.notify-item {
+  display: block;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notify-item:hover {
+  background: #f5f8fc;
+}
+
+.notify-item.is-unread {
+  background: var(--info-bg);
+}
+
+.notify-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.notify-content {
+  display: block;
+  margin-top: 4px;
+  color: #4a5568;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.notify-item time {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-400);
+  font-size: 11px;
+}
+
+.notify-empty {
+  padding: 44px 20px;
+  color: var(--ink-400);
+  font-size: 13px;
+  text-align: center;
+}

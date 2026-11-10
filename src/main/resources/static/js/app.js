@@ -27,7 +27,10 @@
     pendingDelete: null,
     editingPriority: null,
     // 编辑前这条任务是不是周期任务：用来判断"关掉重复"要不要发 clearRepeat
-    editingRepeat: false
+    editingRepeat: false,
+    // 打开弹窗时库里的提醒值：用来判断"用户是清空了还是根本没动"
+    remindOriginal: null,
+    notifyOpen: false
   };
 
   var taskRequestId = 0;
@@ -95,6 +98,18 @@
     taskInterval: $("taskInterval"),
     taskRepeatPreview: $("taskRepeatPreview"),
     taskIntervalQuick: $("taskIntervalQuick"),
+    taskRemindField: $("taskRemindField"),
+    taskRemindAt: $("taskRemindAt"),
+    taskRemindClear: $("taskRemindClear"),
+    taskRemindError: $("taskRemindError"),
+
+    notifyBtn: $("notifyBtn"),
+    notifyBadge: $("notifyBadge"),
+    notifyDrawer: $("notifyDrawer"),
+    notifyBackdrop: $("notifyBackdrop"),
+    notifyList: $("notifyList"),
+    notifyReadAll: $("notifyReadAll"),
+    notifyClose: $("notifyClose"),
 
     confirmModal: $("confirmModal"),
     confirmMessage: $("confirmMessage"),
@@ -319,6 +334,9 @@
           '<div class="task-meta">' +
             "<span>#" + id + "</span>" +
             (isRepeat ? "<span>" + repeatMetaText(task) + "</span>" : "") +
+            (task.remindAt
+              ? "<span>提醒 " + formatShortDate(task.remindAt) + " " + String(task.remindAt).slice(11, 16) + "</span>"
+              : "") +
             "<span>创建于 " + TaskApi.formatRelative(task.createTime) + "</span>" +
             (status === STATUS_DONE && !isRepeat && task.updateTime
               ? "<span>完成于 " + TaskApi.formatRelative(task.updateTime) + "</span>"
@@ -627,9 +645,21 @@
     return el.taskRepeatToggle.checked;
   }
 
+  /** 后端给的是 2026-11-12T09:00:00，datetime-local 只认到分钟 */
+  function toDatetimeLocal(value) {
+    if (!value) return "";
+    return String(value).slice(0, 16);
+  }
+
   function syncRepeatBox() {
     var on = repeatToggleOn();
     el.taskRepeatBox.hidden = !on;
+    // 提醒只支持一次性任务：切到循环时把入口藏起来，顺便清掉可能残留的值
+    el.taskRemindField.hidden = on;
+    if (on) {
+      el.taskRemindAt.value = "";
+      setTaskError("taskRemindField", "taskRemindError", "");
+    }
     if (!on) {
       setTaskError("taskAnchorField", "taskAnchorError", "");
       setTaskError("taskIntervalField", "taskIntervalError", "");
@@ -702,6 +732,9 @@
       el.taskRepeatToggle.checked = isRepeat;
       el.taskAnchor.value = task.repeatAnchorDate || todayIso();
       el.taskInterval.value = isRepeat ? task.repeatIntervalDays : 7;
+
+      state.remindOriginal = task.remindAt || null;
+      el.taskRemindAt.value = toDatetimeLocal(task.remindAt);
     } else {
       el.taskModalTitle.textContent = "新建任务";
       el.taskModalSubtitle.textContent = "写清楚要做什么，之后就不用再想。";
@@ -714,7 +747,12 @@
       el.taskRepeatToggle.checked = false;
       el.taskAnchor.value = todayIso();
       el.taskInterval.value = 7;
+
+      state.remindOriginal = null;
+      el.taskRemindAt.value = "";
     }
+
+    setTaskError("taskRemindField", "taskRemindError", "");
 
     syncRepeatBox();
     syncDowngradeField();
@@ -806,10 +844,22 @@
       }
     }
 
+    // 提醒：只有一次性任务能设。与旧值相同就不检查是否已过期，
+    // 否则改个标题会被过期的回显值卡死（后端同一条规则）
+    var remindInput = repeatOn ? "" : el.taskRemindAt.value;
+    var remindIso = remindInput ? remindInput + ":00" : null;
+    var remindUnchanged = !!state.remindOriginal && !!remindIso
+      && toDatetimeLocal(state.remindOriginal) === remindInput;
+    if (remindIso && !remindUnchanged && new Date(remindIso).getTime() <= Date.now()) {
+      setTaskError("taskRemindField", "taskRemindError", "提醒时间要晚于当前时刻");
+      valid = false;
+    } else {
+      setTaskError("taskRemindField", "taskRemindError", "");
+    }
+
     if (!valid) return;
 
-    var originalLabel = el.taskSubmit.textContent;
-    el.taskSubmit.disabled = true;
+    var originalLabel = el.taskSubmit.textContent;    el.taskSubmit.disabled = true;
     el.taskSubmit.textContent = id ? "保存中…" : "创建中…";
 
     try {
@@ -823,6 +873,14 @@
           // 原来是周期任务、这次关掉了：后端靠 clearRepeat 才知道要清空周期两列
           body.clearRepeat = true;
         }
+        if (!repeatOn) {
+          if (remindIso) {
+            body.remindAt = remindIso;
+          } else if (state.remindOriginal) {
+            // 原来有提醒、现在输入框空了：明确告诉后端要清掉
+            body.clearRemindAt = true;
+          }
+        }
         await TaskApi.tasks.update(id, body);
         TaskApi.toast("任务已更新", "success");
       } else {
@@ -831,6 +889,7 @@
           createBody.repeatIntervalDays = interval;
           createBody.repeatAnchorDate = anchor;
         }
+        if (remindIso) createBody.remindAt = remindIso;
         await TaskApi.tasks.create(createBody);
         TaskApi.toast("任务已创建", "success");
       }
@@ -861,6 +920,12 @@
 
   // 重复开关：关掉就把参数区和提示一起收起来
   el.taskRepeatToggle.addEventListener("change", syncRepeatBox);
+
+  // 清除提醒：只清输入框，提交时前端会据此发 clearRemindAt
+  el.taskRemindClear.addEventListener("click", function () {
+    el.taskRemindAt.value = "";
+    setTaskError("taskRemindField", "taskRemindError", "");
+  });
   el.taskAnchor.addEventListener("change", schedulePreview);
   el.taskInterval.addEventListener("input", schedulePreview);
   el.taskIntervalQuick.addEventListener("click", function (event) {
@@ -1290,6 +1355,105 @@
     }
   });
 
+  /* ---------- 站内提醒 ---------- */
+
+  function setNotifyDrawer(open) {
+    state.notifyOpen = open;
+    el.notifyDrawer.classList.toggle("is-open", open);
+    el.notifyDrawer.setAttribute("aria-hidden", String(!open));
+    el.notifyBackdrop.hidden = !open;
+    if (open) loadNotifications();
+  }
+
+  async function refreshUnread() {
+    try {
+      var data = await TaskApi.notifications.unreadCount();
+      var count = data && data.count ? Number(data.count) : 0;
+      el.notifyBadge.hidden = count <= 0;
+      el.notifyBadge.textContent = count > 99 ? "99+" : String(count);
+    } catch (err) {
+      // 401 由 api.js 统一处理，其他错误不该打扰用户
+    }
+  }
+
+  async function loadNotifications() {
+    el.notifyList.innerHTML = '<p class="notify-empty">加载中…</p>';
+    try {
+      var page = await TaskApi.notifications.list({ pageNum: 1, pageSize: 20 });
+      renderNotifications(page.list || []);
+    } catch (err) {
+      el.notifyList.innerHTML = '<p class="notify-empty">' +
+        TaskApi.escapeHtml(err.message || "加载失败，请稍后再试") + "</p>";
+    }
+  }
+
+  function renderNotifications(list) {
+    if (!list.length) {
+      el.notifyList.innerHTML =
+        '<p class="notify-empty">还没有提醒。给一次性任务设个时间，到点会在这里出现。</p>';
+      return;
+    }
+    el.notifyList.innerHTML = list.map(function (n) {
+      var taskId = n.taskId === null || n.taskId === undefined ? "" : Number(n.taskId);
+      return (
+        '<button class="notify-item' + (n.readAt ? "" : " is-unread") + '" type="button"' +
+        ' data-id="' + Number(n.id) + '" data-task="' + taskId + '">' +
+        '<span class="notify-title">' + TaskApi.escapeHtml(n.title || "提醒") + "</span>" +
+        '<span class="notify-content">' + TaskApi.escapeHtml(n.content || "") + "</span>" +
+        "<time>" + TaskApi.formatRelative(n.createdAt) + "</time>" +
+        "</button>"
+      );
+    }).join("");
+  }
+
+  el.notifyBtn.addEventListener("click", function () {
+    setNotifyDrawer(!state.notifyOpen);
+  });
+
+  el.notifyClose.addEventListener("click", function () {
+    setNotifyDrawer(false);
+  });
+
+  el.notifyBackdrop.addEventListener("click", function () {
+    setNotifyDrawer(false);
+  });
+
+  el.notifyReadAll.addEventListener("click", async function () {
+    try {
+      await TaskApi.notifications.markAllRead();
+      await loadNotifications();
+      await refreshUnread();
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "操作失败", "error");
+    }
+  });
+
+  el.notifyList.addEventListener("click", async function (event) {
+    var item = event.target.closest(".notify-item");
+    if (!item) return;
+
+    var id = Number(item.getAttribute("data-id"));
+    var taskId = item.getAttribute("data-task");
+    item.classList.remove("is-unread");
+    try {
+      await TaskApi.notifications.markRead(id);
+      refreshUnread();
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast(err.message || "标记已读失败", "error");
+    }
+
+    if (!taskId) return;
+    // 点击一律降级成打开编辑弹窗：任务可能不在当前页、也不满足当前筛选，
+    // 去"高亮某一页的卡片"是自找麻烦
+    try {
+      var task = await TaskApi.tasks.get(taskId);
+      setNotifyDrawer(false);
+      openTaskModal(task);
+    } catch (err) {
+      if (err.status !== 401) TaskApi.toast("任务已删除", "info");
+    }
+  });
+
   /* ---------- 用户菜单 ---------- */
 
   function setMenu(open) {
@@ -1361,7 +1525,9 @@
 
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
-    if (el.taskModal.classList.contains("is-open")) {
+    if (state.notifyOpen) {
+      setNotifyDrawer(false);
+    } else if (el.taskModal.classList.contains("is-open")) {
       closeModal("taskModal");
     } else if (el.confirmModal.classList.contains("is-open")) {
       closeModal("confirmModal");
@@ -1403,6 +1569,9 @@
 
   updateListHeading();
   refreshAll(false);
+  refreshUnread();
+  // 未读数 45 秒轮询一次：比列表轻得多，没必要跟着全量刷新走
+  window.setInterval(refreshUnread, 45 * 1000);
 
   // 跨零点：卡片上记的 nextResetAt 已经过去了，说明窗口翻篇了，重拉当前页
   // 不本地改卡片，避免前端和服务端算出两套"当前窗口"

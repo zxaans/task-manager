@@ -272,6 +272,9 @@
     list: function (params) {
       return request("/tasks", { query: params });
     },
+    get: function (id) {
+      return request("/tasks/" + id);
+    },
     statistics: function () {
       return request("/tasks/statistics");
     },
@@ -307,6 +310,24 @@
         method: "DELETE",
         body: password ? { password: password } : undefined
       });
+    }
+  };
+
+  /* ---------------- 站内通知 ---------------- */
+
+  var notificationApi = {
+    list: function (params) {
+      return request("/notifications", { query: params });
+    },
+    // 返回 { count: n }
+    unreadCount: function () {
+      return request("/notifications/unread-count");
+    },
+    markRead: function (id) {
+      return request("/notifications/" + id + "/read", { method: "POST" });
+    },
+    markAllRead: function () {
+      return request("/notifications/read-all", { method: "POST" });
     }
   };
 
@@ -399,6 +420,7 @@
     ApiError: ApiError,
     auth: authApi,
     tasks: taskApi,
+    notifications: notificationApi,
     saveSession: saveSession,
     updateUser: updateUser,
     getUser: getUser,
