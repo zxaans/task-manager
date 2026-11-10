@@ -68,7 +68,8 @@ mybatis-plus:
     cache-enabled: true                           # 开启二级缓存
     use-generated-keys: true                      # 使用数据库自增主键
     default-statement-timeout: 30                 # 语句超时时间（秒）
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # SQL 打印到控制台
+    # SQL 打印：默认 StdOutImpl 方便本地看，生产换 NoLoggingImpl
+    log-impl: ${MYBATIS_LOG_IMPL:org.apache.ibatis.logging.stdout.StdOutImpl}
   global-config:
     db-config:
       id-type: auto                               # 主键策略：自增
@@ -86,11 +87,17 @@ server:
     context-path: /api                            # 统一 API 前缀，所有接口以 /api 开头
 
 # 日志配置
+# 三个值都走环境变量，生产在 .env / 环境变量里压到 INFO / WARN：
+#   LOG_LEVEL_APP=INFO
+#   LOG_LEVEL_MYBATIS=WARN
+#   MYBATIS_LOG_IMPL=org.apache.ibatis.logging.nologging.NoLoggingImpl
+# StdOutImpl 会绕过 logging.level 直接把 SQL 和参数打到标准输出，
+# 参数里可能有密码哈希和任务正文，生产必须换掉
 logging:
   level:
-    com.example.taskmanager: DEBUG                # 本项目包日志级别
-    org.springframework.web: INFO                 # Spring Web 日志级别
-    org.mybatis: DEBUG                            # MyBatis SQL 日志级别
+    com.example.taskmanager: ${LOG_LEVEL_APP:DEBUG}   # 本项目包日志级别
+    org.springframework.web: INFO                     # Spring Web 日志级别
+    org.mybatis: ${LOG_LEVEL_MYBATIS:DEBUG}           # MyBatis SQL 日志级别
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"  # 控制台输出格式
   file:
@@ -99,14 +106,14 @@ logging:
     max-history: 30                               # 保留天数
 
 # SpringDoc OpenAPI 配置
-# 生产环境用 SPRINGDOC_ENABLED=false 一键关掉：接口文档等于给攻击者画地图，
-# 开发时开着方便，上线必须能关，关掉后 /doc.html 和 /v3/api-docs 都返回 404
+# 默认关闭：接口文档等于给攻击者画地图，默认开着就等于默认暴露。
+# 开发时显式设 SPRINGDOC_ENABLED=true，关掉后 /doc.html 和 /v3/api-docs 都返回 404
 springdoc:
   api-docs:
-    enabled: ${SPRINGDOC_ENABLED:true}
+    enabled: ${SPRINGDOC_ENABLED:false}
     path: /api-docs
   swagger-ui:
-    enabled: ${SPRINGDOC_ENABLED:true}
+    enabled: ${SPRINGDOC_ENABLED:false}
     path: /doc.html
     tags-sorter: alpha
     operations-sorter: alpha
@@ -126,6 +133,11 @@ auth:
   login:
     max-attempts: 5        # 同一用户名连续失败几次后锁定
     ip-max-attempts: 20    # 同一来源 IP 连续失败几次后锁定；NAT 后面人多，阈值要大一些
+    lock-minutes: 15       # 锁定时长；每次失败都会续期
+  # 二次验密（改密码、删高优先级、降级、删账号）的失败限流
+  # 威胁模型是 token 被顺走后无限试密码，跟登录限流分开计数
+  password-verify:
+    max-attempts: 5        # 连续错几次后锁定
     lock-minutes: 15       # 锁定时长；每次失败都会续期
   # refresh token 老行清理：登录时清自己，定时任务兜底清休眠用户的残留
   refresh-cleanup:
@@ -161,6 +173,8 @@ jwt:
     - /favicon.svg
     - /css/**
     - /js/**
+    # 文档路径是匿名放行的，所以 springdoc 默认必须是 false：
+    # 真要开文档时得清楚这几个前缀会同时对外裸奔，别在生产开
     - /doc.html
     - /swagger-ui/**
     - /v3/api-docs/**

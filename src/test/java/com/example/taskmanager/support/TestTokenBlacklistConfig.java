@@ -43,4 +43,12 @@ public class TestTokenBlacklistConfig {
             @Value("${jwt.refresh.grace-seconds:5}") long graceSeconds) {
         return new InMemoryRefreshGraceCache(graceSeconds);
     }
+
+    /** 二次验密限流的内存替身，测试不依赖本机 Redis */
+    @Bean
+    @Primary
+    public InMemoryPasswordVerifyLimiter inMemoryPasswordVerifyLimiter(
+            @Value("${auth.password-verify.max-attempts:5}") int maxAttempts) {
+        return new InMemoryPasswordVerifyLimiter(maxAttempts);
+    }
 }
