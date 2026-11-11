@@ -438,7 +438,7 @@ public class TaskServiceImpl implements TaskService {
 
         LocalDate periodStart = PeriodCalculator.periodStart(today, task.getRepeatAnchorDate(), interval);
         boolean completed = periodStart != null
-                && taskCompletionMapper.countByTaskAndPeriod(task.getId(), periodStart) > 0;
+                && taskCompletionMapper.countByTaskAndPeriod(task.getId(), task.getUserId(), periodStart) > 0;
         return buildView(task, periodStart, completed);
     }
 

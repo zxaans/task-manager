@@ -215,7 +215,7 @@ public class ReminderScanner {
         }
 
         // 本期已完成就不打扰；窗口没结束时提醒点已过也照发，迟到比没有强
-        if (taskCompletionMapper.countByTaskAndPeriod(row.getId(), periodStart) > 0) {
+        if (taskCompletionMapper.countByTaskAndPeriod(row.getId(), row.getUserId(), periodStart) > 0) {
             return false;
         }
 

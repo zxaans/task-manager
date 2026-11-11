@@ -5,7 +5,6 @@ import com.example.taskmanager.dto.PeriodPreview;
 import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.dto.TaskView;
 import com.example.taskmanager.entity.Task;
-import com.example.taskmanager.mapper.TaskMapper;
 
 import java.time.LocalDate;
 import java.util.List;

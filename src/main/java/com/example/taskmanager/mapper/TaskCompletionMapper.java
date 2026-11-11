@@ -31,6 +31,7 @@ public interface TaskCompletionMapper {
      * @return 记录条数（0 或 1）
      */
     int countByTaskAndPeriod(@Param("taskId") Long taskId,
+                             @Param("userId") Long userId,
                              @Param("periodStartDate") LocalDate periodStartDate);
 
     /**

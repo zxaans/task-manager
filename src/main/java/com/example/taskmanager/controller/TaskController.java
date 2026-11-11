@@ -10,7 +10,6 @@ import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.dto.TaskView;
 import com.example.taskmanager.dto.UpdateTaskRequest;
 import com.example.taskmanager.entity.Task;
-import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;

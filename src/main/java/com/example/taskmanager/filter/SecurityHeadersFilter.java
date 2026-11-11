@@ -45,6 +45,11 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         response.setHeader("X-Frame-Options", "DENY");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("Content-Security-Policy", CSP);
+        // 只在真正走 HTTPS 时下发：反代会带 X-Forwarded-Proto，直连看 isSecure。
+        // 纯 HTTP 下发 HSTS 没意义，浏览器也不会认。
+        if (request.isSecure() || "https".equalsIgnoreCase(request.getHeader("X-Forwarded-Proto"))) {
+            response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        }
         filterChain.doFilter(request, response);
     }
 }

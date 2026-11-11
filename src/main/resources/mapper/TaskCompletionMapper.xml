@@ -27,6 +27,7 @@
         SELECT COUNT(*)
         FROM task_completion
         WHERE task_id = #{taskId}
+          AND user_id = #{userId}
           AND period_start_date = #{periodStartDate}
     </select>
 

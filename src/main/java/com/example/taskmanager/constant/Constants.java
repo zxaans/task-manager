@@ -63,7 +63,6 @@ public class Constants {
      * 用户状态常量
      */
     public static class UserStatus {
-        public static final int DISABLED = 0;   // 禁用
         public static final int ENABLED = 1;    // 启用
     }
 
@@ -109,28 +108,6 @@ public class Constants {
         public static final int MEDIUM = 1;     // 中（默认）
         public static final int HIGH = 2;       // 高
 
-        /**
-         * 校验优先级是否合法
-         * @param priority 优先级值
-         * @return true=合法 false=非法
-         */
-        public static boolean isValid(int priority) {
-            return priority == LOW || priority == MEDIUM || priority == HIGH;
-        }
-
-        /**
-         * 获取优先级中文描述
-         * @param priority 优先级值
-         * @return 中文描述
-         */
-        public static String getDesc(int priority) {
-            switch (priority) {
-                case LOW: return "低";
-                case MEDIUM: return "中";
-                case HIGH: return "高";
-                default: return Str.UNKNOWN;
-            }
-        }
     }
 
     /**
@@ -241,7 +218,6 @@ public class Constants {
      * 通用字符串常量
      */
     public static class Str {
-        public static final String EMPTY = "";             // 空字符串
         public static final String UNKNOWN = "未知";       // 未知描述
     }
 }
