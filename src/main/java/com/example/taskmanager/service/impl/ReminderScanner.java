@@ -6,6 +6,7 @@ import com.example.taskmanager.entity.Task;
 import com.example.taskmanager.mapper.NotificationMapper;
 import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.mapper.TaskMapper;
+import com.example.taskmanager.service.PushNotifier;
 import com.example.taskmanager.util.PeriodCalculator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,6 +45,7 @@ public class ReminderScanner {
     private final NotificationMapper notificationMapper;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
+    private final PushNotifier pushNotifier;
     private final int batchSize;
 
     public ReminderScanner(TaskMapper taskMapper,
@@ -51,12 +53,14 @@ public class ReminderScanner {
                            NotificationMapper notificationMapper,
                            Clock clock,
                            PlatformTransactionManager transactionManager,
+                           PushNotifier pushNotifier,
                            @Value("${task.reminder.batch-size:100}") int batchSize) {
         this.taskMapper = taskMapper;
         this.taskCompletionMapper = taskCompletionMapper;
         this.notificationMapper = notificationMapper;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.pushNotifier = pushNotifier;
         this.batchSize = Math.max(1, batchSize);
     }
 
@@ -70,7 +74,25 @@ public class ReminderScanner {
         int expired = expireStale(now);
         int sent = sendDue(now);
         int repeatSent = sendRepeatDue(now);
+        pushDigest(sent + repeatSent);
         return new ScanResult(expired, sent, repeatSent);
+    }
+
+    /**
+     * 本轮有新提醒就推一条聚合消息
+     *
+     * 不逐条推：免费通道有每日额度，逐条推既刷屏又烧额度。内容只写条数，
+     * 不带任务正文——它要过第三方。推送失败只记日志，站内通知已经落库。
+     */
+    private void pushDigest(int count) {
+        if (count <= 0) {
+            return;
+        }
+        try {
+            pushNotifier.send("你有 " + count + " 条任务提醒，打开 TaskFlow 查看");
+        } catch (RuntimeException e) {
+            log.warn("外部推送失败，站内通知不受影响: {}", e.getMessage());
+        }
     }
 
     private int expireStale(LocalDateTime now) {

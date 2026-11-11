@@ -150,6 +150,11 @@ task:
       cron: "0 40 3 * * *"                        # 每天凌晨 3:40
       batch-size: 1000                            # 单批删除上限
       max-batches: 10                             # 一次任务最多删多少批
+  # 提醒外推：默认关闭。type 可选 pushplus / serverchan / wecom，token 含义随渠道变
+  push:
+    enabled: ${PUSH_ENABLED:false}
+    type: ${PUSH_TYPE:pushplus}
+    token: ${PUSH_TOKEN:}
 
 # 登录失败限流（按用户名 + 来源 IP 两个维度计数，计数存 Redis）
 auth:
