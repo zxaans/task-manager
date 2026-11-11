@@ -99,4 +99,32 @@ class LoginIpRateLimitTest {
         mockMvc.perform(loginFrom(ATTACKER_IP, "ip_probe_d", "wrong"))
                 .andExpect(jsonPath("$.code").value(30011));
     }
+
+    @Test
+    void behindReverseProxyRateLimitFollowsForwardedIp() throws Exception {
+        // 反代场景：TCP 来源是本机 Nginx，真实客户端地址在 X-Forwarded-For 里
+        for (String username : new String[]{"proxy_probe_a", "proxy_probe_b", "proxy_probe_c"}) {
+            mockMvc.perform(loginViaProxy(ATTACKER_IP, username, "wrong"))
+                    .andExpect(jsonPath("$.code").value(30002));
+        }
+
+        // 第四次已经打满 IP 维度，说明计数按真实客户端算，不是按 127.0.0.1
+        mockMvc.perform(loginViaProxy(ATTACKER_IP, "proxy_probe_d", "wrong"))
+                .andExpect(jsonPath("$.code").value(30011));
+
+        // 换一个真实客户端，计数独立，没被同一台 Nginx 连坐
+        mockMvc.perform(loginViaProxy(OTHER_IP, "proxy_probe_e", "wrong"))
+                .andExpect(jsonPath("$.code").value(30002));
+    }
+
+    private MockHttpServletRequestBuilder loginViaProxy(String forwardedIp, String username, String password) {
+        return post("/auth/login")
+                .with(request -> {
+                    request.setRemoteAddr("127.0.0.1");
+                    request.addHeader("X-Forwarded-For", forwardedIp);
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}");
+    }
 }
