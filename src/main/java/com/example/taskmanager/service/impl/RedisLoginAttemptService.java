@@ -1,5 +1,7 @@
 package com.example.taskmanager.service.impl;
 
+import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.exception.BusinessException;
 import com.example.taskmanager.service.LoginAttemptService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,9 +17,10 @@ import java.util.concurrent.TimeUnit;
  * TTL 到点自动消失。成功登录删用户名 key；IP key 靠自然过期。
  * 失败次数达到上限后，后续请求在密码校验之前就被拦住。
  *
- * 和 token 黑名单不同，这里选择 fail-open：
- *   黑名单漏放会让注销的 token 复活，必须 fail-closed；
- *   限流只是防爆破的附加防线，Redis 挂了还把人锁在门外，等于自己制造故障。
+ * 和二次验密限流的 fail-open 不同，这里选择 fail-closed：
+ *   黑名单本来就是 fail-closed，Redis 挂了登录后照样 503；
+ *   登录放行只会留一个「能登录但什么都干不了」的假象，还把密码暴力破解的窗口一起打开。
+ *   二次验密那道防线不一样——它拦的是改密码/删任务，fail-closed 会把正常操作一起卡死。
  */
 @Slf4j
 @Service
@@ -51,8 +54,12 @@ public class RedisLoginAttemptService implements LoginAttemptService {
             }
             return clientIp != null && overLimit(ipKey(clientIp), ipMaxAttempts);
         } catch (RuntimeException e) {
-            log.warn("登录限流查询失败，本次放行: {}", e.getMessage());
-            return false;
+            // fail-closed：Redis 不可用时拒绝登录。token 黑名单本来就是 fail-closed，
+            // 登录后照样 503，放行只会留一个「能登录但什么都干不了」的假象，
+            // 还把密码暴力破解的窗口一起打开（限流写不进去）。
+            log.error("登录限流查询失败，拒绝本次登录: {}", e.getMessage());
+            throw new BusinessException(Constants.ErrorCode.AUTH_SERVICE_UNAVAILABLE,
+                    "认证服务暂不可用，请稍后重试");
         }
     }
 

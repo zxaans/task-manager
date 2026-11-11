@@ -55,7 +55,8 @@ public class Constants {
         public static final int REFRESH_TOKEN_REUSED = 30013;     // 轮换后超过宽限期再次使用，整链作废
         public static final int REFRESH_SESSION_REVOKED = 30014;
         public static final int REGISTER_DISABLED = 30015;
-        public static final int INVITE_CODE_WRONG = 30016;  // 整条链已作废（改密/注销/禁用/家族到期）
+        public static final int INVITE_CODE_WRONG = 30016;
+        public static final int AUTH_SERVICE_UNAVAILABLE = 30017;  // 整条链已作废（改密/注销/禁用/家族到期）
     }
 
     /**
