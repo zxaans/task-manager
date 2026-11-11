@@ -27,6 +27,7 @@ spring:
     redis:
       host: ${REDIS_HOST:127.0.0.1}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}          # 生产必填；本地没设 requirepass 就留空
       timeout: 2s
       connect-timeout: 2s
 
