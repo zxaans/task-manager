@@ -94,6 +94,9 @@ class RefreshTokenCookieTest {
 
         // 逃生开关打开后允许启动，但仍是明文——这是知情降级，不是默认行为
         assertDoesNotThrow(cookie::validateConfig);
+        // 开关只管「允许启动」，不会把 Secure 打开：名字必须同步退回普通前缀，
+        // 否则浏览器会因为 __Secure- 却没有 Secure 直接拒收 Cookie
+        assertEquals("taskflow-refresh", cookie.name());
     }
 
     @Test
