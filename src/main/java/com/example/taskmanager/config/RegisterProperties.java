@@ -39,8 +39,17 @@ public class RegisterProperties {
      */
     @PostConstruct
     void warnIfOpen() {
-        if (enabled && !StringUtils.hasText(inviteCode)) {
+        if (!enabled) {
+            return;
+        }
+        if (!StringUtils.hasText(inviteCode)) {
             log.warn("注册接口已开启且未设邀请码，任何人都能注册；公开前请设置 REGISTER_INVITE_CODE 或 REGISTER_ENABLED=false");
+            return;
+        }
+        // 长度够就不需要给注册接口加限流：16 位字母数字是 2^95 种组合，猜不中
+        if (inviteCode.trim().length() < 12) {
+            log.warn("邀请码只有 {} 位，暴力猜解风险升高；建议用 16 位以上随机串",
+                    inviteCode.trim().length());
         }
     }
 }
