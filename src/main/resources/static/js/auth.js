@@ -255,10 +255,12 @@
     setLoading(registerSubmit, true, "创建中…");
     try {
       var nickname = $("registerNickname").value.trim();
+      var invite = $("registerInvite") ? $("registerInvite").value.trim() : "";
       var data = await TaskApi.auth.register({
         username: $("registerUsername").value.trim(),
         password: $("registerPassword").value,
-        nickname: nickname || null
+        nickname: nickname || null,
+        inviteCode: invite || null
       });
 
       TaskApi.saveSession(data);
@@ -276,6 +278,7 @@
     ["loginPassword", "loginPasswordField", "loginPasswordError"],
     ["registerUsername", "registerUsernameField", "registerUsernameError"],
     ["registerNickname", "registerNicknameField", "registerNicknameError"],
+    ["registerInvite", "registerInviteField", "registerInviteError"],
     ["registerPassword", "registerPasswordField", "registerPasswordError"],
     ["registerConfirm", "registerConfirmField", "registerConfirmError"]
   ].forEach(function (map) {

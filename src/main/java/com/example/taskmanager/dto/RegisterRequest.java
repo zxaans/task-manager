@@ -39,4 +39,14 @@ public class RegisterRequest {
             message = "昵称只能用汉字、字母、数字、下划线或短横线")
     @Schema(description = "昵称，2-20 个字，只能用汉字/字母/数字/下划线/短横线", example = "阿鱼")
     private String nickname;
+
+    /**
+     * 邀请码（可选）
+     *
+     * 服务端配了 auth.register.invite-code 时才校验，没配就不看这个字段。
+     * 故意不加 @NotBlank：本地开发不带邀请码也要能注册。
+     */
+    @Size(max = 64, message = "邀请码过长")
+    @Schema(description = "邀请码；服务端开启准入时才需要", example = "tf-2026")
+    private String inviteCode;
 }

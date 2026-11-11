@@ -16,6 +16,7 @@ import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.AuthService;
 import com.example.taskmanager.service.LoginAttemptService;
+import com.example.taskmanager.config.RegisterProperties;
 import com.example.taskmanager.service.NotificationService;
 import com.example.taskmanager.service.RefreshTokenService;
 import com.example.taskmanager.service.TokenBlacklistService;
@@ -28,6 +29,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /**
  * 认证服务实现
@@ -56,6 +60,7 @@ public class AuthServiceImpl implements AuthService {
     private final LoginAttemptService loginAttemptService;
     private final RefreshTokenService refreshTokenService;
     private final NotificationService notificationService;
+    private final RegisterProperties registerProperties;
 
     @Override
     @Transactional
@@ -103,6 +108,21 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthSession register(RegisterRequest request) {
+        // 紧急制动：注册通道关掉时一律拒绝，连用户名都不查
+        if (!registerProperties.isEnabled()) {
+            throw new BusinessException(Constants.ErrorCode.REGISTER_DISABLED, "注册暂未开放");
+        }
+        // 配了邀请码就校验；常量时间比较，避免按响应时间逐位猜
+        String requiredCode = registerProperties.getInviteCode();
+        if (StringUtils.hasText(requiredCode)) {
+            String provided = request.getInviteCode() == null ? "" : request.getInviteCode().trim();
+            if (!MessageDigest.isEqual(
+                    requiredCode.getBytes(StandardCharsets.UTF_8),
+                    provided.getBytes(StandardCharsets.UTF_8))) {
+                throw new BusinessException(Constants.ErrorCode.INVITE_CODE_WRONG, "邀请码不正确");
+            }
+        }
+
         String username = request.getUsername().trim();
 
         // 先查一次是为了给出友好提示；并发注册时下面 catch 唯一索引冲突才是最终防线

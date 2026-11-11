@@ -168,6 +168,10 @@ auth:
     cron: "0 30 3 * * *"   # 每天凌晨 3:30
     batch-size: 2000       # 单条 DELETE 的上限，分批删避免长事务锁表
     max-batches: 10        # 一次任务最多删多少批，防止启动时被历史数据拖住
+  # 注册准入：给身边人用之前把邀请码填上，公开前至少留一个能一键关掉注册的开关
+  register:
+    enabled: ${REGISTER_ENABLED:true}       # 紧急制动：false 时注册接口直接拒绝
+    invite-code: ${REGISTER_INVITE_CODE:}   # 留空表示不校验邀请码（仅本地开发）
 
 # JWT 配置
 # 密钥故意不给默认值：未配置时 JwtUtil 启动即失败，避免带着弱密钥上线

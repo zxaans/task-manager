@@ -215,6 +215,20 @@
           <span class="field-error" id="registerNicknameError"></span>
         </div>
 
+        <div class="field" id="registerInviteField">
+          <label for="registerInvite">邀请码 <span class="hint">（可选）</span></label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+              </svg>
+            </span>
+            <input class="input" id="registerInvite" name="inviteCode" type="text"
+                   autocomplete="off" placeholder="服务端开启准入时填写" maxlength="64">
+          </div>
+          <span class="field-error" id="registerInviteError"></span>
+        </div>
+
         <div class="field" id="registerPasswordField">
           <label for="registerPassword">密码</label>
           <div class="control has-icon has-suffix">
