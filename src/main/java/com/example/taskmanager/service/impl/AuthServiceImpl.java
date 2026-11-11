@@ -252,7 +252,9 @@ public class AuthServiceImpl implements AuthService {
             try {
                 tokenBlacklistService.revoke(jti, ttlSeconds);
             } catch (RuntimeException e) {
-                log.warn("注销时写黑名单失败: {}", e.getMessage());
+                // 不让退出失败，但这是安全降级：access token 无法立刻拉黑，
+                // 只能等它自然过期（≤30 分钟）；refresh 链走 MySQL，下面照常撤销
+                log.error("注销时写黑名单失败，access token 将在剩余寿命内继续有效: {}", e.getMessage());
             }
         }
 
