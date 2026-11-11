@@ -51,10 +51,20 @@ public class RefreshTokenCookie {
             return;
         }
         log.warn("refresh Cookie 未启用 Secure，只适合本地 HTTP；生产请设置 COOKIE_SECURE=true");
-        if (Arrays.asList(environment.getActiveProfiles()).contains("prod")) {
-            throw new IllegalStateException(
-                    "生产 profile 下 jwt.refresh.cookie-secure 必须为 true");
+        if (!Arrays.asList(environment.getActiveProfiles()).contains("prod")) {
+            return;
         }
+        // 没有证书、只能用 IP+HTTP 自用时，知情地打开逃生开关；漏配仍然直接拒绝启动
+        if (refresh.isInsecureAllowed()) {
+            log.error("========================================================");
+            log.error("生产环境显式关闭了 Cookie Secure，refresh 凭证走明文 HTTP");
+            log.error("仅限纯 IP + HTTP 的自用场景；密码和 token 都可被同网段嗅探");
+            log.error("========================================================");
+            return;
+        }
+        throw new IllegalStateException(
+                "生产 profile 下 jwt.refresh.cookie-secure 必须为 true；"
+                        + "确认只能用明文 HTTP 时，显式设置 COOKIE_INSECURE_ALLOWED=true");
     }
 
     /** 实际 Cookie 名：Secure 时带前缀 */

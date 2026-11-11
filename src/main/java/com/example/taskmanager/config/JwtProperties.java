@@ -47,5 +47,14 @@ public class JwtProperties {
 
         /** 是否给 Cookie 加 Secure；本地 HTTP 为 false，生产必须 true */
         private boolean cookieSecure = false;
+
+        /**
+         * 生产环境允许关闭 Cookie Secure 的逃生开关
+         *
+         * 默认 false：prod 下 Secure=false 直接启动失败，防止漏配静默降级。
+         * 只有在「纯 IP + HTTP、自用、网络可信」这种没有证书的现实条件下，
+         * 才显式打开，启动时打大字告警，让降级是知情的而不是漏掉的。
+         */
+        private boolean insecureAllowed = false;
     }
 }

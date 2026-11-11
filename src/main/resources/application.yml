@@ -181,6 +181,9 @@ jwt:
     grace-seconds: 5
     cookie-name: taskflow-refresh
     cookie-secure: ${COOKIE_SECURE:false}         # 生产必须 true；prod profile 下为 false 会启动失败
+    # 逃生开关：确认只能在纯 IP + HTTP 的自用环境跑时，显式打开它才允许 prod + Secure=false。
+    # 打开后 refresh 凭证走明文，启动日志会大字告警。默认关闭，防止漏配被当成「已知降级」。
+    insecure-allowed: ${COOKIE_INSECURE_ALLOWED:false}
   # 免登录路径（Ant 风格，不写 /api 前缀，Filter 会自动去掉 context-path）
   whitelist:
     - /auth/login

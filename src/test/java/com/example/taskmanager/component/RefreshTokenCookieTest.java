@@ -83,4 +83,26 @@ class RefreshTokenCookieTest {
         IllegalStateException e = assertThrows(IllegalStateException.class, prod::validateConfig);
         assertTrue(e.getMessage().contains("cookie-secure"));
     }
+
+    @Test
+    void prodCanExplicitlyAllowInsecureCookie() {
+        JwtProperties properties = properties(false);
+        properties.getRefresh().setInsecureAllowed(true);
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        RefreshTokenCookie cookie = new RefreshTokenCookie(properties, environment);
+
+        // 逃生开关打开后允许启动，但仍是明文——这是知情降级，不是默认行为
+        assertDoesNotThrow(cookie::validateConfig);
+    }
+
+    @Test
+    void secureCookieSkipsProdValidation() {
+        JwtProperties properties = properties(true);
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        RefreshTokenCookie cookie = new RefreshTokenCookie(properties, environment);
+
+        assertDoesNotThrow(cookie::validateConfig);
+    }
 }
