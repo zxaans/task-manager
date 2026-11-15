@@ -86,4 +86,23 @@ class LoginRateLimitTest {
                     .andExpect(jsonPath("$.code").value(30002));
         }
     }
+
+    @Test
+    void usernameCaseVariantsShareFailureCount() throws Exception {
+        // 数据库用户名是 utf8mb4_unicode_ci，大小写不敏感；
+        // 限流 key 必须同样归一化，否则大小写变体会把 3 次上限放大成 3×N 次。
+        String[] variants = {"RateLimit_Probe", "RATELIMIT_PROBE", "ratelimit_probe"};
+        for (String variant : variants) {
+            mockMvc.perform(post("/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"" + variant + "\",\"password\":\"wrong\"}"))
+                    .andExpect(jsonPath("$.code").value(30002));
+        }
+
+        // 三种写法累计满 3 次后，第四种写法也必须被锁
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"ratelimit_PROBE\",\"password\":\"wrong\"}"))
+                .andExpect(jsonPath("$.code").value(30011));
+    }
 }

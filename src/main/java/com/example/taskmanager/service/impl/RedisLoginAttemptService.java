@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -98,7 +99,11 @@ public class RedisLoginAttemptService implements LoginAttemptService {
     }
 
     private String userKey(String username) {
-        return USER_KEY_PREFIX + (username == null ? "" : username);
+        // 数据库用户名是 utf8mb4_unicode_ci（大小写不敏感），这里必须同样归一化：
+        // 否则 Pentest_C 和 pentest_c 是同一个账号，却各占一个限流 key，
+        // 每用户 5 次的上限会被大小写变体放大。
+        String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        return USER_KEY_PREFIX + normalized;
     }
 
     private String ipKey(String clientIp) {

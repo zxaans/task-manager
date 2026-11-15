@@ -2,6 +2,7 @@ package com.example.taskmanager.support;
 
 import com.example.taskmanager.service.LoginAttemptService;
 
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,7 +29,7 @@ public class InMemoryLoginAttemptService implements LoginAttemptService {
 
     @Override
     public boolean isBlocked(String username, String clientIp) {
-        if (userFailures.getOrDefault(username, 0) >= maxAttempts) {
+        if (userFailures.getOrDefault(normalize(username), 0) >= maxAttempts) {
             return true;
         }
         return clientIp != null && ipFailures.getOrDefault(clientIp, 0) >= ipMaxAttempts;
@@ -36,7 +37,7 @@ public class InMemoryLoginAttemptService implements LoginAttemptService {
 
     @Override
     public void recordFailure(String username, String clientIp) {
-        userFailures.merge(username, 1, Integer::sum);
+        userFailures.merge(normalize(username), 1, Integer::sum);
         if (clientIp != null) {
             ipFailures.merge(clientIp, 1, Integer::sum);
         }
@@ -44,7 +45,12 @@ public class InMemoryLoginAttemptService implements LoginAttemptService {
 
     @Override
     public void clear(String username) {
-        userFailures.remove(username);
+        userFailures.remove(normalize(username));
+    }
+
+    /** 与生产实现一致：数据库用户名大小写不敏感，限流 key 也要归一化 */
+    private static String normalize(String username) {
+        return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
     }
 
     /** 清空所有用户名和 IP 计数，测试之间互不影响 */
