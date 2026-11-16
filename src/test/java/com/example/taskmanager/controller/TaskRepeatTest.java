@@ -1,6 +1,7 @@
 package com.example.taskmanager.controller;
 
 import com.example.taskmanager.constant.Constants;
+import com.example.taskmanager.mapper.TaskCompletionMapper;
 import com.example.taskmanager.support.TestTokenBlacklistConfig;
 import com.example.taskmanager.util.PeriodCalculator;
 import com.jayway.jsonpath.JsonPath;
@@ -19,6 +20,7 @@ import java.time.LocalDate;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -45,6 +47,9 @@ class TaskRepeatTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private TaskCompletionMapper taskCompletionMapper;
 
     /* ---------------- 创建 ---------------- */
 
@@ -295,6 +300,31 @@ class TaskRepeatTest {
                 .andExpect(jsonPath("$.code").value(Constants.ErrorCode.PARAM_ERROR));
     }
 
+    /**
+     * countByTaskAndPeriod 的 user_id 条件不能只靠编译保证
+     *
+     * 这条 SQL 是唯一一处「task_completion 按用户过滤」的地方：少了 user_id，
+     * A 的完成记录会被 B 的同一 task_id 读到——历史 ID 复用时尤其要命。
+     * 直接照着真实数据换一个 userId 查同一 task，断言查不到。
+     */
+    @Test
+    void completionCountShouldNotLeakAcrossUsers() throws Exception {
+        String adminToken = login();
+        long adminId = userIdOf(adminToken);
+        long taskId = createRepeatTask(adminToken, "每周复盘");
+        complete(adminToken, taskId);
+
+        String otherToken = register("x" + Math.abs(System.nanoTime() % 100_000_000L));
+        long otherId = userIdOf(otherToken);
+        assertNotEquals(adminId, otherId);
+
+        LocalDate periodStart = PeriodCalculator.today();
+        assertEquals(1, taskCompletionMapper.countByTaskAndPeriod(taskId, adminId, periodStart),
+                "本人本期完成记录应该查得到");
+        assertEquals(0, taskCompletionMapper.countByTaskAndPeriod(taskId, otherId, periodStart),
+                "换一个 userId 查同一任务必须为 0，否则 user_id 条件没生效");
+    }
+
     /* ---------------- 工具方法 ---------------- */
 
     private String login() throws Exception {
@@ -330,6 +360,25 @@ class TaskRepeatTest {
 
     private long idOf(ResultActions actions) throws Exception {
         Number id = JsonPath.read(actions.andReturn().getResponse().getContentAsString(), "$.data.id");
+        return id.longValue();
+    }
+
+    /** 注册一个临时用户并拿 token，用来验证跨用户隔离 */
+    private String register(String username) throws Exception {
+        String body = mockMvc.perform(post("/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + username + "\",\"password\":\"Passw0rd!2026\"}"))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.token");
+    }
+
+    private long userIdOf(String token) throws Exception {
+        String body = mockMvc.perform(get("/auth/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andReturn().getResponse().getContentAsString();
+        Number id = JsonPath.read(body, "$.data.id");
         return id.longValue();
     }
 

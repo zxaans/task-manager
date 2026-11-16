@@ -30,7 +30,7 @@ public interface AuthService {
      *
      * @param request 注册请求（已通过 @Valid 校验）
      * @return access token 与展示信息，外加一枚新的 refresh 原串
-     * @throws com.example.taskmanager.exception.BusinessException 用户名已被占用
+     * @throws com.example.taskmanager.exception.BusinessException 用户名不可用
      */
     AuthSession register(RegisterRequest request);
 

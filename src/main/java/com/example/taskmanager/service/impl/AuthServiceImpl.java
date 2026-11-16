@@ -51,6 +51,14 @@ public class AuthServiceImpl implements AuthService {
     private static final String DUMMY_HASH =
             "$2b$10$On5JyJId5JNCEPOnCyiK..v.VCbnZm.2k1KdYwXqudyXqw.8mmZVa";
 
+    /**
+     * 用户名不可用的对外文案
+     *
+     * 刻意不写「已被占用」：注册接口靠成功/失败本来就能试出占用，
+     * 这句只是少给一句明确确认。真想堵枚举得靠邮箱验证或管理员发号。
+     */
+    private static final String USERNAME_TAKEN_MESSAGE = "用户名不可用，请换一个";
+
     private final SysUserMapper sysUserMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
@@ -129,8 +137,10 @@ public class AuthServiceImpl implements AuthService {
         String username = request.getUsername().trim();
 
         // 先查一次是为了给出友好提示；并发注册时下面 catch 唯一索引冲突才是最终防线
+        // 文案刻意不写「已存在」：注册接口靠成功/失败本来就能试出用户名占用，
+        // 这里只是少给一句确认，真要堵枚举得靠邮箱验证或管理员发号，不是改文案能解决的
         if (sysUserMapper.selectByUsername(username) != null) {
-            throw new BusinessException(Constants.ErrorCode.USERNAME_TAKEN, "用户名已被占用");
+            throw new BusinessException(Constants.ErrorCode.USERNAME_TAKEN, USERNAME_TAKEN_MESSAGE);
         }
 
         // 昵称字符集由 DTO 的 @Pattern 挡住，长度得按码点自己数（@Size 数的是 UTF-16）
@@ -161,7 +171,7 @@ public class AuthServiceImpl implements AuthService {
         } catch (DuplicateKeyException e) {
             // 两个请求同时通过上面的查询时，靠 uk_username 兜底
             log.warn("注册撞唯一索引: username={}", username);
-            throw new BusinessException(Constants.ErrorCode.USERNAME_TAKEN, "用户名已被占用");
+            throw new BusinessException(Constants.ErrorCode.USERNAME_TAKEN, USERNAME_TAKEN_MESSAGE);
         }
 
         log.info("注册成功: userId={}, username={}", user.getId(), user.getUsername());

@@ -6,6 +6,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 生产配置底线的检查
@@ -53,5 +54,28 @@ class ProdGuardTest {
     void devShouldSkipAllChecks() {
         assertDoesNotThrow(() ->
                 guard(false, true, "", "StdOutImpl", "DEBUG").check());
+    }
+
+    /* ---------------- 启动摘要 ---------------- */
+
+    @Test
+    void summaryShouldExposeProfileAndRegisterState() {
+        String line = ProdGuard.summarize(new String[]{"prod"}, true, false, true);
+        assertTrue(line.contains("profiles=prod"));
+        assertTrue(line.contains("注册=开放"));
+        assertTrue(line.contains("邀请码=未设置"));
+        assertTrue(line.contains("cookie-secure=true"));
+    }
+
+    /**
+     * 漏设 profile 是最容易发生也最安静的失误：所有 prod 防线一起失效，
+     * 只要摘要里还写着「未设置」，看日志的人就能当场发现。
+     */
+    @Test
+    void summaryShouldMarkMissingProfile() {
+        String line = ProdGuard.summarize(new String[0], false, true, false);
+        assertTrue(line.contains("profiles=(未设置)"));
+        assertTrue(line.contains("注册=关闭"));
+        assertTrue(line.contains("邀请码=已设置"));
     }
 }
