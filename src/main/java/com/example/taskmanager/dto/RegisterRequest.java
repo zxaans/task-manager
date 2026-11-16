@@ -24,8 +24,8 @@ public class RegisterRequest {
     private String username;
 
     @NotBlank(message = "密码不能为空")
-    @Size(min = 6, max = 64, message = "密码长度需在 6-64 之间")
-    @Schema(description = "登录密码，6-64 位", example = "abc12345")
+    @Size(min = 8, max = 64, message = "密码长度需在 8-64 之间")
+    @Schema(description = "登录密码，8-64 位", example = "abc12345")
     private String password;
 
     /**

@@ -21,6 +21,7 @@ import com.example.taskmanager.service.NotificationService;
 import com.example.taskmanager.service.RefreshTokenService;
 import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.service.UserPasswordVerifier;
+import com.example.taskmanager.service.PasswordPolicy;
 import com.example.taskmanager.util.JwtUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +62,7 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenService refreshTokenService;
     private final NotificationService notificationService;
     private final RegisterProperties registerProperties;
+    private final PasswordPolicy passwordPolicy;
 
     @Override
     @Transactional
@@ -112,6 +114,7 @@ public class AuthServiceImpl implements AuthService {
         if (!registerProperties.isEnabled()) {
             throw new BusinessException(Constants.ErrorCode.REGISTER_DISABLED, "注册暂未开放");
         }
+        passwordPolicy.validate(request.getPassword());
         // 配了邀请码就校验；常量时间比较，避免按响应时间逐位猜
         String requiredCode = registerProperties.getInviteCode();
         if (StringUtils.hasText(requiredCode)) {
@@ -299,6 +302,7 @@ public class AuthServiceImpl implements AuthService {
         if (request.getOldPassword().equals(request.getNewPassword())) {
             throw new BusinessException(Constants.ErrorCode.PASSWORD_SAME, "新密码不能与旧密码相同");
         }
+        passwordPolicy.validate(request.getNewPassword());
 
         // 3. 更新密码 + 版本号 +1
         int rows = sysUserMapper.updatePassword(userId, passwordEncoder.encode(request.getNewPassword()));
