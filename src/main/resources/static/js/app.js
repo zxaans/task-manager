@@ -158,10 +158,8 @@
     accountAlertText: $("accountAlertText")
   };
 
-  if (!TaskApi.isLoggedIn()) {
-    TaskApi.goLogin();
-    return;
-  }
+  // 登录态判断挪到文件末尾的启动块：access token 只存在内存里，
+  // 刚打开页面时得先用 refresh Cookie 换一张才知道有没有会话，那是异步的。
 
   /* ================= 渲染 ================= */
 
@@ -1237,7 +1235,8 @@
       // 用户名对不对交给后端比：前端拦住了的话，这条防误删逻辑就等于没测过
       await TaskApi.auth.deleteAccount({ password: password, username: username });
       closeModal("accountModal");
-      TaskApi.clearSession();
+      // 账号已经没了：本页清干净，并让其他标签一起回登录页
+      TaskApi.signOut("账号已注销");
       TaskApi.goLogin("账号已注销");
     } catch (err) {
       if (err.status !== 401) {
@@ -1627,7 +1626,8 @@
     } catch (err) {
       // token 已经失效时 logout 会 401，忽略即可
     } finally {
-      TaskApi.clearSession();
+      // 服务端已经作废 refresh 链、清了 Cookie；signOut 负责本页清空并通知其他标签
+      TaskApi.signOut("已退出登录");
       // 带一句提示回登录页，不然用户会怀疑是不是点错了
       TaskApi.goLogin("已退出登录");
     }
@@ -1663,25 +1663,46 @@
 
   /* ================= 启动 ================= */
 
-  buildAvatarOptions();
-  renderToday();
-  if (state.me) renderUser(state.me);
+  function startApp() {
+    buildAvatarOptions();
+    renderToday();
+    if (state.me) renderUser(state.me);
 
-  TaskApi.auth
-    .me()
-    .then(function (profile) {
-      var merged = TaskApi.updateUser(profile);
-      renderUser(merged);
-    })
-    .catch(function () {
-      // 401 已由 api.js 跳登录，其余错误不阻塞页面
+    TaskApi.auth
+      .me()
+      .then(function (profile) {
+        var merged = TaskApi.updateUser(profile);
+        renderUser(merged);
+      })
+      .catch(function () {
+        // 401 已由 api.js 跳登录，其余错误不阻塞页面
+      });
+
+    updateListHeading();
+    refreshAll(false);
+
+    // 未读数轮询：页面可见时 20 秒一次，切到后台就停，切回来立刻补一次。
+    // 浏览器对后台标签页的定时器会节流到一分钟以上，固定 setInterval 会让人以为提醒没到。
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") {
+        startNotifyPolling();
+      } else {
+        stopNotifyPolling();
+      }
     });
 
-  updateListHeading();
-  refreshAll(false);
+    startNotifyPolling();
 
-  // 未读数轮询：页面可见时 20 秒一次，切到后台就停，切回来立刻补一次。
-  // 浏览器对后台标签页的定时器会节流到一分钟以上，固定 setInterval 会让人以为提醒没到。
+    // 跨零点：统计接口给的心跳过了就全量重拉。
+    // 分桶后「已完成」桶里的任务在待办视图里没有卡片可盯，只能靠这个聚合值。
+    window.setInterval(function () {
+      if (state.heartbeat && new Date(state.heartbeat).getTime() <= Date.now()) {
+        state.heartbeat = null;
+        refreshAll(false);
+      }
+    }, 60 * 1000);
+  }
+
   var notifyTimer = null;
 
   function startNotifyPolling() {
@@ -1698,22 +1719,13 @@
     }
   }
 
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState === "visible") {
-      startNotifyPolling();
+  // access token 只在内存里：刚打开页面时先拿 refresh Cookie 换一张，
+  // 换得到才载入数据，换不到才回登录页。
+  TaskApi.ensureSession().then(function (ok) {
+    if (ok) {
+      startApp();
     } else {
-      stopNotifyPolling();
+      TaskApi.goLogin();
     }
   });
-
-  startNotifyPolling();
-
-  // 跨零点：统计接口给的心跳过了就全量重拉。
-  // 分桶后「已完成」桶里的任务在待办视图里没有卡片可盯，只能靠这个聚合值。
-  window.setInterval(function () {
-    if (state.heartbeat && new Date(state.heartbeat).getTime() <= Date.now()) {
-      state.heartbeat = null;
-      refreshAll(false);
-    }
-  }, 60 * 1000);
 })();

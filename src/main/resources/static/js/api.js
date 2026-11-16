@@ -7,7 +7,6 @@
 (function (global) {
   "use strict";
 
-  var TOKEN_KEY = "taskflow.token";
   var USER_KEY = "taskflow.user";
   var FLASH_KEY = "taskflow.flash";
 
@@ -29,16 +28,73 @@
 
   /* ---------------- 本地会话 ---------------- */
 
+  /**
+   * access token 只活在内存里，不进 localStorage
+   *
+   * 放在 localStorage 的话，一个有注入点的页面就能把凭证读走，再拿着它慢慢用
+   * （配合 refresh Cookie 能一直续命）。内存里的东西页面一关就没了，XSS 只能
+   * 借着当前会话发几个请求，偷不走"下次还能用"的凭证。
+   * 代价：刷新页面 token 就丢，得用 refresh Cookie 重新换一张——多一次请求换一个
+   * 长期风险，值。
+   *
+   * 用户展示信息（用户名/昵称/头像）不是凭证，继续放 localStorage，省掉页面加载时的空白。
+   */
+  var session = {
+    token: null,
+    expiresAt: 0
+  };
+
+  /**
+   * 多标签同步
+   *
+   * 内存不共享，但凭证必须共享：两个标签各自轮换 refresh 票时，后刷的那个拿着
+   * 已经用过的旧票，会撞上重放检测把整条链作废，两个标签一起掉线。
+   * BroadcastChannel 只在内存/进程间传，不落盘，不破坏"token 不进存储"这条。
+   */
+  var authChannel = null;
+  if (typeof BroadcastChannel === "function") {
+    authChannel = new BroadcastChannel("taskflow-auth");
+    authChannel.onmessage = function (event) {
+      var msg = event.data || {};
+      if (msg.type === "token" && msg.token) {
+        session.token = msg.token;
+        session.expiresAt = msg.expiresAt || 0;
+        if (msg.user) localStorage.setItem(USER_KEY, JSON.stringify(msg.user));
+        // 另一个标签刚登录/刷新成功：停在本页的登录页可以直接进工作台
+        if (isAuthPage()) location.replace("app.html");
+      } else if (msg.type === "logout") {
+        session.token = null;
+        session.expiresAt = 0;
+        localStorage.removeItem(USER_KEY);
+        goLogin(msg.message || "已退出登录");
+      }
+    };
+  }
+
+  function broadcast(type, extra) {
+    if (!authChannel) return;
+    var msg = { type: type };
+    if (extra) {
+      Object.keys(extra).forEach(function (key) {
+        msg[key] = extra[key];
+      });
+    }
+    authChannel.postMessage(msg);
+  }
+
   function saveSession(data) {
-    localStorage.setItem(TOKEN_KEY, data.token);
-    localStorage.setItem(
-      USER_KEY,
-      JSON.stringify({
-        username: data.username,
-        nickname: data.nickname,
-        expiresAt: data.expiresIn ? Date.now() + data.expiresIn * 1000 : null
-      })
-    );
+    session.token = data.token || null;
+    session.expiresAt = data.expiresIn ? Date.now() + data.expiresIn * 1000 : 0;
+
+    var previous = getUser() || {};
+    // 登录/刷新响应里没有头像字段，别因为一次刷新把头衔刷没了
+    var user = {
+      username: data.username || previous.username || "",
+      nickname: data.nickname || previous.nickname || "",
+      avatar: previous.avatar || null
+    };
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+    broadcast("token", { token: session.token, expiresAt: session.expiresAt, user: user });
   }
 
   function updateUser(profile) {
@@ -47,8 +103,7 @@
       username: profile.username || current.username || "",
       nickname: profile.nickname || current.nickname || "",
       // 头像可能是 null（回退昵称首字），null 也要照实存下来，别退回旧值
-      avatar: profile.avatar || null,
-      expiresAt: current.expiresAt || null
+      avatar: profile.avatar || null
     };
     localStorage.setItem(USER_KEY, JSON.stringify(merged));
     return merged;
@@ -62,20 +117,35 @@
     }
   }
 
+  /**
+   * 只清本页会话，不广播
+   *
+   * 用在 401 兜底：别的标签手里的 token 未必也过期了，不能替它们做决定。
+   */
   function clearSession() {
-    localStorage.removeItem(TOKEN_KEY);
+    session.token = null;
+    session.expiresAt = 0;
     localStorage.removeItem(USER_KEY);
   }
 
+  /**
+   * 主动退出/注销账号：本页清干净，并通知其他标签一起走
+   *
+   * 服务端那一步会作废 refresh 链，Cookie 是全浏览器共用的，
+   * 所以其他标签收到通知后跳登录页，刷新也不会自动登录回来。
+   */
+  function signOut(message) {
+    clearSession();
+    // 别把字符串直接丢给 broadcast：Object.keys("已退出") 会拆成一个个字符
+    broadcast("logout", { message: message || "已退出登录" });
+  }
+
   function getToken() {
-    // 本地 expiresAt 只用来决定"该不该提前刷新"，不再直接判死会话：
-    // 过期交给刷新流程处理，清了会话就没法续了。
-    return localStorage.getItem(TOKEN_KEY);
+    return session.token;
   }
 
   function needsRefresh() {
-    var user = getUser();
-    return !!(user && user.expiresAt && Date.now() > user.expiresAt - 60 * 1000);
+    return !!(session.token && session.expiresAt && Date.now() > session.expiresAt - 60 * 1000);
   }
 
   var refreshPromise = null;
@@ -121,8 +191,28 @@
     return refreshPromise;
   }
 
+  /**
+   * 确保页面上有一张能用的 access token
+   *
+   * 有就返回 true；没有（刚打开、刚刷新过页面）就拿 refresh Cookie 换一张。
+   * 失败返回 false 而不在这里跳转：登录页要靠它判断"其实已经登录了"，
+   * 工作台要靠它决定"该回登录页"，两边动作正好相反，不能写死。
+   */
+  function ensureSession() {
+    if (session.token && (!session.expiresAt || Date.now() < session.expiresAt)) {
+      return Promise.resolve(true);
+    }
+    return refreshSession()
+      .then(function () {
+        return true;
+      })
+      .catch(function () {
+        return false;
+      });
+  }
+
   function isLoggedIn() {
-    return !!getToken();
+    return !!session.token;
   }
 
   function isAuthPage() {
@@ -168,8 +258,10 @@
 
     var token = auth ? getToken() : null;
 
-    // access token 快过期就主动刷新，别让用户每 30 分钟撞一次"第一个请求等刷新"
-    if (auth && token && needsRefresh()) {
+    // 两件事合并处理：
+    //   没 token（刚打开页面/刚刷新过，只有 Cookie）→ 先换一张，别直接判未登录
+    //   有 token 但快过期 → 主动续，别让用户每 30 分钟撞一次"第一个请求等刷新"
+    if (auth && (!token || needsRefresh())) {
       try {
         await refreshSession();
         token = getToken();
@@ -426,7 +518,9 @@
     getUser: getUser,
     getToken: getToken,
     refreshSession: refreshSession,
+    ensureSession: ensureSession,
     clearSession: clearSession,
+    signOut: signOut,
     isLoggedIn: isLoggedIn,
     goLogin: goLogin,
     takeFlash: takeFlash,

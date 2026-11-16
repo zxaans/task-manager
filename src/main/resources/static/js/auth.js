@@ -26,16 +26,11 @@
 
   /* ---------------- 已有登录态：直接进工作台 ---------------- */
 
-  if (TaskApi.isLoggedIn()) {
-    TaskApi.auth
-      .me()
-      .then(function () {
-        location.replace("app.html");
-      })
-      .catch(function () {
-        // token 失效：api.js 已清理本地会话，留在登录页即可
-      });
-  }
+  // access token 只在内存里，刚打开登录页时手上一张都没有：有没有会话要看
+  // refresh Cookie。换不到就是真没登录，静默留在本页。
+  TaskApi.ensureSession().then(function (ok) {
+    if (ok) location.replace("app.html");
+  });
 
   var flash = TaskApi.takeFlash();
   if (flash) {
