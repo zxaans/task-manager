@@ -1620,17 +1620,30 @@
   el.logoutBtn.addEventListener("click", async function () {
     setMenu(false);
     el.logoutBtn.disabled = true;
+    var serverCleared = true;
     try {
-      // 服务端把 jti 写进 Redis 黑名单；即使请求失败，本地也要清干净
+      // 服务端把 jti 写进 Redis 黑名单、作废 refresh 链表，并清掉 Cookie
       await TaskApi.auth.logout();
     } catch (err) {
-      // token 已经失效时 logout 会 401，忽略即可
+      // 401 说明服务端已经认为这张票无效，等价于退出成功；
+      // 其余（断网、网关 5xx）说明撤销请求没落地，Cookie 还在
+      serverCleared = !!err && err.status === 401;
     } finally {
-      // 服务端已经作废 refresh 链、清了 Cookie；signOut 负责本页清空并通知其他标签
-      TaskApi.signOut("已退出登录");
-      // 带一句提示回登录页，不然用户会怀疑是不是点错了
-      TaskApi.goLogin("已退出登录");
+      el.logoutBtn.disabled = false;
     }
+
+    if (serverCleared) {
+      TaskApi.signOut("已退出登录");
+      TaskApi.goLogin("已退出登录");
+      return;
+    }
+
+    // 请求没落地：Cookie 还在，登录页一探测就会把人弹回工作台，
+    // 那就成了"看着退出了、其实没退"。本设备先清干净，再压住自动进站，
+    // 让用户至少能停在登录页确认状态或换个账号登录。
+    TaskApi.clearSession();
+    TaskApi.suppressAutoLogin();
+    TaskApi.goLogin("退出请求没有送达，本设备已清理；服务端会话可能仍然有效，请稍后重试");
   });
 
   document.addEventListener("keydown", function (event) {
@@ -1724,8 +1737,14 @@
   TaskApi.ensureSession().then(function (ok) {
     if (ok) {
       startApp();
-    } else {
-      TaskApi.goLogin();
+      return;
     }
+    // 断网不是"会话失效"：跳登录页只会让人以为被踢下线。
+    // 页面既然已经加载出来，说明刚才还通，让用户恢复网络后刷新即可。
+    if (!navigator.onLine) {
+      TaskApi.toast("网络已断开，恢复后刷新页面即可", "error");
+      return;
+    }
+    TaskApi.goLogin("登录已失效，请重新登录");
   });
 })();

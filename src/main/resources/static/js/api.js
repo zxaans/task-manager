@@ -9,6 +9,7 @@
 
   var USER_KEY = "taskflow.user";
   var FLASH_KEY = "taskflow.flash";
+  var SUPPRESS_KEY = "taskflow.suppressAutoLogin";
 
   // 从 <script src=".../js/api.js"> 反推 context-path，改端口或前缀时不用改代码
   var BASE = "/api";
@@ -45,10 +46,23 @@
   };
 
   /**
+   * 本页已经"退出"了
+   *
+   * 收到别的标签的登出广播时置位：本页可能还有一张在飞的 refresh 响应，
+   * 它回来时不能再把 token 写回去，否则刚退出的页面会自己复活。
+   * 用户显式登录（走 saveSession 且不是刷新来源）会把它重置。
+   */
+  var signedOut = false;
+
+  /**
    * 多标签同步
    *
-   * 内存不共享，但凭证必须共享：两个标签各自轮换 refresh 票时，后刷的那个拿着
-   * 已经用过的旧票，会撞上重放检测把整条链作废，两个标签一起掉线。
+   * 两个收益，按重要性排：
+   *   1. 登出/注销要一起走。Cookie 是全浏览器共享的，服务端清链后其他标签
+   *      不收到通知就会继续拿着内存里那张还没过期的 token 干活。
+   *   2. 少轮换一次。refresh 票是单次使用的，别的标签刷新成功后把新票同步过来，
+   *      睡醒的后台标签就不用再拿旧票去换（旧票一旦过了 5 秒宽限就是重放，
+   *      会触发整链作废）。这是减少撞车概率，不是唯一防线——防线是宽限本身。
    * BroadcastChannel 只在内存/进程间传，不落盘，不破坏"token 不进存储"这条。
    */
   var authChannel = null;
@@ -57,12 +71,18 @@
     authChannel.onmessage = function (event) {
       var msg = event.data || {};
       if (msg.type === "token" && msg.token) {
+        // 别的标签刚登录：这是一个新会话，本页的"已退出"状态要让位
+        signedOut = false;
         session.token = msg.token;
         session.expiresAt = msg.expiresAt || 0;
         if (msg.user) localStorage.setItem(USER_KEY, JSON.stringify(msg.user));
         // 另一个标签刚登录/刷新成功：停在本页的登录页可以直接进工作台
         if (isAuthPage()) location.replace("app.html");
+      } else if (msg.type === "user" && msg.user) {
+        // 只写存储，不回调 updateUser：那会再广播一次，形成回环
+        localStorage.setItem(USER_KEY, JSON.stringify(msg.user));
       } else if (msg.type === "logout") {
+        signedOut = true;
         session.token = null;
         session.expiresAt = 0;
         localStorage.removeItem(USER_KEY);
@@ -82,7 +102,16 @@
     authChannel.postMessage(msg);
   }
 
-  function saveSession(data) {
+  /**
+   * @param {object} data   登录/注册/刷新接口的响应
+   * @param {object} [options] fromRefresh=true 表示这张票来自后台刷新，
+   *        本页已经退出（收到别的标签的登出广播）时不能把它写回去
+   */
+  function saveSession(data, options) {
+    options = options || {};
+    if (signedOut && options.fromRefresh) return;
+    signedOut = false;
+
     session.token = data.token || null;
     session.expiresAt = data.expiresIn ? Date.now() + data.expiresIn * 1000 : 0;
 
@@ -106,6 +135,8 @@
       avatar: profile.avatar || null
     };
     localStorage.setItem(USER_KEY, JSON.stringify(merged));
+    // 只同步展示信息，不广播 token：接收侧只写 localStorage，避免形成回环
+    broadcast("user", { user: merged });
     return merged;
   }
 
@@ -155,6 +186,8 @@
    *
    * 单飞：同一页面多个请求同时需要刷新时只发一次，避免并发轮换互相踩。
    * 失败时抛 ApiError，由调用方决定是否清会话跳登录。
+   * 网络层失败也归一成 ApiError(status=0)：调用方要能区分"票没了"和"网断了"，
+   * 否则 Wi-Fi 抖一下就会把还有效的会话清掉、把人踢回登录页。
    */
   function refreshSession() {
     if (refreshPromise) return refreshPromise;
@@ -164,6 +197,9 @@
       headers: { Accept: "application/json" },
       credentials: "same-origin"
     })
+      .catch(function () {
+        throw new ApiError("网络连接失败，请确认服务是否正在运行", -1, 0);
+      })
       .then(async function (response) {
         var text = await response.text();
         var payload = null;
@@ -181,7 +217,7 @@
             response.status
           );
         }
-        saveSession(payload.data);
+        saveSession(payload.data, { fromRefresh: true });
         return payload.data;
       })
       .finally(function () {
@@ -207,6 +243,8 @@
         return true;
       })
       .catch(function () {
+        // 换不到票就不再信任上一次留存的展示信息：公共机器上别让上一个用户的昵称挂着
+        localStorage.removeItem(USER_KEY);
         return false;
       });
   }
@@ -224,6 +262,25 @@
     if (message) sessionStorage.setItem(FLASH_KEY, message);
     // 已经在登录页就别来回跳
     if (!isAuthPage()) location.replace("index.html");
+  }
+
+  /**
+   * 退出请求没送达时的止血
+   *
+   * 服务端没清 Cookie，登录页一探测就会用照样有效的票把人弹回工作台，
+   * 变成"看着退出了、其实没退"。留一个标签级标记让登录页这次别自动进站，
+   * 用户手动登录成功后清掉。
+   */
+  function suppressAutoLogin() {
+    sessionStorage.setItem(SUPPRESS_KEY, "1");
+  }
+
+  function isAutoLoginSuppressed() {
+    return sessionStorage.getItem(SUPPRESS_KEY) === "1";
+  }
+
+  function clearAutoLoginSuppressed() {
+    sessionStorage.removeItem(SUPPRESS_KEY);
   }
 
   function takeFlash() {
@@ -266,6 +323,9 @@
         await refreshSession();
         token = getToken();
       } catch (e) {
+        // 网络问题不等于会话失效：留着 token 让调用方显示"网络失败、可重试"，
+        // 别把用户踢回登录页再让他重新输密码
+        if (e.status === 0) throw e;
         clearSession();
         goLogin(e.message || "登录已失效，请重新登录");
         throw e;
@@ -305,13 +365,16 @@
         await refreshSession();
         return request(path, Object.assign({}, options, { _retried: true }));
       } catch (e) {
+        if (e.status === 0) throw e;
         clearSession();
         goLogin(e.message || "登录已失效，请重新登录");
         throw e;
       }
     }
 
-    if (response.status === 401) {
+    // 匿名接口的 401 不该动会话：它可能只是"这次登录失败"之类的边界响应，
+    // 清掉共用存储会把别的标签一起拖下水
+    if (response.status === 401 && auth) {
       clearSession();
       goLogin((payload && payload.message) || "登录已失效，请重新登录");
       throw new ApiError((payload && payload.message) || "登录已失效", (payload && payload.code) || 30001, 401);
@@ -521,6 +584,9 @@
     ensureSession: ensureSession,
     clearSession: clearSession,
     signOut: signOut,
+    suppressAutoLogin: suppressAutoLogin,
+    isAutoLoginSuppressed: isAutoLoginSuppressed,
+    clearAutoLoginSuppressed: clearAutoLoginSuppressed,
     isLoggedIn: isLoggedIn,
     goLogin: goLogin,
     takeFlash: takeFlash,

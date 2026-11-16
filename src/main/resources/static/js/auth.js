@@ -28,9 +28,13 @@
 
   // access token 只在内存里，刚打开登录页时手上一张都没有：有没有会话要看
   // refresh Cookie。换不到就是真没登录，静默留在本页。
-  TaskApi.ensureSession().then(function (ok) {
-    if (ok) location.replace("app.html");
-  });
+  // 上一轮退出请求没送达时会留一个抑制标记，这时不探测，否则还活着的 Cookie
+  // 会把人立刻弹回工作台，变成"看着退出了其实没退"。
+  if (!TaskApi.isAutoLoginSuppressed()) {
+    TaskApi.ensureSession().then(function (ok) {
+      if (ok) location.replace("app.html");
+    });
+  }
 
   var flash = TaskApi.takeFlash();
   if (flash) {
@@ -231,6 +235,8 @@
       });
 
       TaskApi.saveSession(data);
+      // 手动登录成功：上一轮"退出没送达"留下的自动进站抑制到此解除
+      TaskApi.clearAutoLoginSuppressed();
       if ($("rememberUsername").checked) {
         localStorage.setItem(REMEMBER_KEY, data.username);
       } else {
@@ -262,6 +268,7 @@
       });
 
       TaskApi.saveSession(data);
+      TaskApi.clearAutoLoginSuppressed();
       location.replace("app.html");
     } catch (err) {
       showAlert(registerAlert, registerAlertText, err.message || "注册失败，请稍后重试");
