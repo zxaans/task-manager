@@ -33,7 +33,11 @@
     remindBeforeOriginal: null,
     notifyOpen: false,
     // 跨零点心跳：统计接口给的最早 nextResetAt，过期就全量重拉
-    heartbeat: null
+    heartbeat: null,
+    // 强制改密：弹窗不能关，改完才继续加载数据
+    forcedPassword: false,
+    // 首屏数据只加载一次（强制改密改完再补上）
+    booted: false
   };
 
   var taskRequestId = 0;
@@ -83,6 +87,18 @@
     logoutBtn: $("logoutBtn"),
     refreshProfileBtn: $("refreshProfileBtn"),
     editProfileBtn: $("editProfileBtn"),
+    adminPanelBtn: $("adminPanelBtn"),
+    regenRecoveryBtn: $("regenRecoveryBtn"),
+
+    recoveryCodeForm: $("recoveryCodeForm"),
+    recoveryVerifyPassword: $("recoveryVerifyPassword"),
+    recoveryVerifyField: $("recoveryVerifyField"),
+    recoveryVerifyError: $("recoveryVerifyError"),
+    recoveryCodeAlert: $("recoveryCodeAlert"),
+    recoveryCodeAlertText: $("recoveryCodeAlertText"),
+    recoveryResult: $("recoveryResult"),
+    recoveryNewCode: $("recoveryNewCode"),
+    recoveryCodeSubmit: $("recoveryCodeSubmit"),
 
     taskModal: $("taskModal"),
     taskModalTitle: $("taskModalTitle"),
@@ -206,6 +222,10 @@
     el.menuUsername.textContent = username;
     el.userAvatar.textContent = avatarGlyph(user.avatar) || nicknameInitial(nickname);
     document.title = nickname + " · TaskFlow";
+    // 管理后台入口只在管理员身上出现；页面本身也会校验，这里只是别让人白点
+    if (el.adminPanelBtn) {
+      el.adminPanelBtn.hidden = Number(user.role) !== 1;
+    }
     renderGreeting();
   }
 
@@ -617,6 +637,8 @@
   function closeModal(id) {
     var backdrop = $(id);
     if (!backdrop) return;
+    // 强制改密期间不许关：改完密码才放行
+    if (id === "passwordModal" && state.forcedPassword) return;
     backdrop.classList.remove("is-open");
     backdrop.setAttribute("aria-hidden", "true");
     document.body.style.overflow = "";
@@ -1102,8 +1124,16 @@
     setTaskError("confirmPasswordField", "confirmPasswordError", "");
   }
 
-  function openPasswordModal() {
+  function openPasswordModal(forced) {
     resetPasswordModal();
+    state.forcedPassword = !!forced;
+    // 强制改密时藏掉所有关闭入口（右上角 X 和取消按钮）：唯一出口是改完密码
+    Array.prototype.forEach.call(
+      el.passwordModal.querySelectorAll('[data-close="passwordModal"]'),
+      function (btn) {
+        btn.hidden = !!forced;
+      }
+    );
     openModal("passwordModal");
   }
 
@@ -1167,8 +1197,12 @@
       TaskApi.saveSession(data);
       state.me = TaskApi.getUser();
       renderUser(state.me);
+      // 强制改密结束：先解锁再关，否则 closeModal 会把这次关闭吞掉
+      state.forcedPassword = false;
       closeModal("passwordModal");
       TaskApi.toast("密码已更新，其他设备的登录已失效", "success");
+      // 被强制改密的用户首屏数据一直没加载，这里补上
+      bootData();
     } catch (err) {
       if (err.status !== 401) {
         el.passwordAlertText.textContent = err.message || "修改密码失败，请稍后重试";
@@ -1617,6 +1651,62 @@
     openAccountModal();
   });
 
+  el.adminPanelBtn.addEventListener("click", function () {
+    setMenu(false);
+    location.href = "admin.html";
+  });
+
+  /* ---------- 重新生成恢复码 ---------- */
+
+  function openRecoveryCodeModal() {
+    el.recoveryCodeForm.reset();
+    el.recoveryVerifyField.classList.remove("is-invalid");
+    el.recoveryVerifyError.textContent = "";
+    el.recoveryCodeAlert.hidden = true;
+    el.recoveryResult.hidden = true;
+    el.recoveryNewCode.textContent = "";
+    el.recoveryCodeSubmit.textContent = "生成新码";
+    el.recoveryCodeSubmit.disabled = false;
+    openModal("recoveryCodeModal");
+  }
+
+  el.regenRecoveryBtn.addEventListener("click", function () {
+    setMenu(false);
+    openRecoveryCodeModal();
+  });
+
+  el.recoveryCodeForm.addEventListener("submit", async function (event) {
+    event.preventDefault();
+    el.recoveryCodeAlert.hidden = true;
+
+    var password = el.recoveryVerifyPassword.value;
+    if (!password) {
+      el.recoveryVerifyField.classList.add("is-invalid");
+      el.recoveryVerifyError.textContent = "请输入当前密码";
+      return;
+    }
+    el.recoveryVerifyField.classList.remove("is-invalid");
+    el.recoveryVerifyError.textContent = "";
+
+    el.recoveryCodeSubmit.disabled = true;
+    el.recoveryCodeSubmit.textContent = "生成中…";
+    try {
+      var data = await TaskApi.auth.regenerateRecoveryCode({ password: password });
+      el.recoveryNewCode.textContent = data.recoveryCode;
+      el.recoveryResult.hidden = false;
+      el.recoveryVerifyPassword.value = "";
+      el.recoveryCodeSubmit.textContent = "再生成一张";
+      TaskApi.toast("新恢复码已生成，旧码已作废", "success");
+    } catch (err) {
+      if (err.status !== 401) {
+        el.recoveryCodeAlertText.textContent = err.message || "生成失败，请稍后再试";
+        el.recoveryCodeAlert.hidden = false;
+      }
+    } finally {
+      el.recoveryCodeSubmit.disabled = false;
+    }
+  });
+
   el.logoutBtn.addEventListener("click", async function () {
     setMenu(false);
     el.logoutBtn.disabled = true;
@@ -1685,11 +1775,27 @@
       .me()
       .then(function (profile) {
         var merged = TaskApi.updateUser(profile);
+        state.me = merged;
         renderUser(merged);
+
+        if (merged.mustChangePassword) {
+          // 管理员重置过密码：先改密码再说。这时候不拉列表、不轮询，
+          // 否则首屏就是一片 403/30018 的报错
+          openPasswordModal(true);
+          return;
+        }
+        bootData();
       })
-      .catch(function () {
-        // 401 已由 api.js 跳登录，其余错误不阻塞页面
+      .catch(function (err) {
+        if (err && err.status === 401) return;
+        // 拿不到资料也别把页面卡死，该报的错让具体接口自己报
+        bootData();
       });
+  }
+
+  function bootData() {
+    if (state.booted) return;
+    state.booted = true;
 
     updateListHeading();
     refreshAll(false);

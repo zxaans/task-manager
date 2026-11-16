@@ -82,13 +82,38 @@ springdoc 默认地址（注意路径里是 `index.html`，不是 `swagger-ui.ht
 
 统一前缀 `/api`，Controller 上写的是 `/tasks`：
 
+### 认证与账号
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/api/auth/register` | 注册，响应里带一次性恢复码 |
+| POST | `/api/auth/login` | 登录 |
+| POST | `/api/auth/refresh` | 用 HttpOnly Cookie 换新 token |
+| POST | `/api/auth/logout` | 退出，作废 refresh 链 |
+| GET | `/api/auth/me` | 当前用户（含 `role`、`mustChangePassword`） |
+| POST | `/api/auth/recovery/reset` | 用恢复码重置密码（匿名） |
+| POST | `/api/auth/recovery-code` | 重新生成恢复码（要验当前密码） |
+
+### 管理后台
+
+需要管理员权限（`ADMIN_USERNAME` 指向的账号在启动时被提升）；非管理员返回 `403 + 30019`。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/admin/users` | 用户列表（`pageNum`/`pageSize`/`keyword`/`status`） |
+| POST | `/api/admin/users/{id}/reset-password` | 返回一次性临时密码，对方下次登录必须改密 |
+| POST | `/api/admin/users/{id}/reset-recovery-code` | 返回一次性新恢复码 |
+| PUT | `/api/admin/users/{id}/status` | 启用 / 禁用 |
+
+### 任务
+
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/tasks` | 创建任务 |
 | GET | `/api/tasks` | 分页查询（`pageNum`/`pageSize`/`status`） |
 | GET | `/api/tasks/{id}` | 查询单个 |
 | PUT | `/api/tasks/{id}` | 更新任务 |
-| DELETE | `/api/tasks/{id}` | 删除任务（仅待办状态可删） |
+| DELETE | `/api/tasks/{id}` | 删除任务 |
 | PUT | `/api/tasks/{id}/status` | 更新状态 |
 | GET | `/api/tasks/statistics` | 各状态数量统计 |
 

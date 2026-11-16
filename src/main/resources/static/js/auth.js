@@ -269,12 +269,59 @@
 
       TaskApi.saveSession(data);
       TaskApi.clearAutoLoginSuppressed();
-      location.replace("app.html");
+      // 不直接跳转：恢复码只出现这一次，先让用户抄下来
+      showRecoveryCode(data.recoveryCode);
     } catch (err) {
       showAlert(registerAlert, registerAlertText, err.message || "注册失败，请稍后重试");
       setLoading(registerSubmit, false);
     }
   });
+
+  /* ---------------- 恢复码弹窗 ---------------- */
+
+  /**
+   * 注册成功后展示恢复码
+   *
+   * 库里只有哈希，这里关掉就再也拿不到，所以按钮文案写成「我已保存」而不是「关闭」。
+   * 复制失败不阻塞流程：用户还可以手抄。
+   */
+  function showRecoveryCode(code) {
+    var modal = $("recoveryModal");
+    var codeEl = $("recoveryCodeValue");
+    if (!modal || !codeEl) {
+      location.replace("app.html");
+      return;
+    }
+
+    codeEl.textContent = code || "";
+    modal.hidden = false;
+
+    $("copyRecoveryBtn").addEventListener("click", function () {
+      var value = codeEl.textContent;
+      var done = function () {
+        this.textContent = "已复制";
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(done.bind(this), function () {});
+      } else {
+        var range = document.createRange();
+        range.selectNodeContents(codeEl);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try {
+          document.execCommand("copy");
+          this.textContent = "已复制";
+        } catch (e) {
+          // 复制不了就让用户手选，不阻塞
+        }
+      }
+    });
+
+    $("recoveryDoneBtn").addEventListener("click", function () {
+      location.replace("app.html");
+    });
+  }
 
   /* ---------------- 输入时清掉旧错误 ---------------- */
 

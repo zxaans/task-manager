@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="用恢复码重置 TaskFlow 账号密码。">
+  <title>找回密码 · TaskFlow</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/auth.css">
+</head>
+<body class="recovery-page">
+
+  <main class="recovery-wrap">
+    <a class="recovery-back" href="index.html">← 返回登录</a>
+
+    <div class="recovery-card recovery-card-page">
+      <h2>用恢复码重置密码</h2>
+      <p class="recovery-hint">
+        恢复码是注册时保存的那串码，形如 XXXXX-XXXXX-XXXXX-XXXXX。
+        大小写和连字符都不严格，抄错一个字母就过不了。
+      </p>
+
+      <form class="auth-form" id="recoveryForm" novalidate>
+        <div class="alert alert-error" id="recoveryAlert" role="alert" hidden>
+          <span id="recoveryAlertText"></span>
+        </div>
+
+        <div class="field" id="recoveryUsernameField">
+          <label for="recoveryUsername">用户名</label>
+          <div class="control">
+            <input class="input" id="recoveryUsername" name="username" type="text"
+                   autocomplete="username" placeholder="请输入用户名" maxlength="50" required>
+          </div>
+          <span class="field-error" id="recoveryUsernameError"></span>
+        </div>
+
+        <div class="field" id="recoveryCodeField">
+          <label for="recoveryCode">恢复码</label>
+          <div class="control">
+            <input class="input" id="recoveryCode" name="recoveryCode" type="text"
+                   autocomplete="off" placeholder="XXXXX-XXXXX-XXXXX-XXXXX" maxlength="64" required>
+          </div>
+          <span class="field-error" id="recoveryCodeError"></span>
+        </div>
+
+        <div class="field" id="recoveryPasswordField">
+          <label for="recoveryPassword">新密码</label>
+          <div class="control has-suffix">
+            <input class="input" id="recoveryPassword" name="newPassword" type="password"
+                   autocomplete="new-password" placeholder="8-64 位，含字母和数字" maxlength="64" required>
+            <button class="input-suffix password-toggle" type="button" data-target="recoveryPassword"
+                    aria-label="显示密码">显示</button>
+          </div>
+          <span class="field-error" id="recoveryPasswordError"></span>
+        </div>
+
+        <div class="field" id="recoveryConfirmField">
+          <label for="recoveryConfirm">确认新密码</label>
+          <div class="control">
+            <input class="input" id="recoveryConfirm" type="password"
+                   autocomplete="new-password" placeholder="再输入一次" maxlength="64" required>
+          </div>
+          <span class="field-error" id="recoveryConfirmError"></span>
+        </div>
+
+        <button class="btn btn-primary btn-block auth-submit" id="recoverySubmit" type="submit">
+          <span class="btn-label">重置密码</span>
+        </button>
+      </form>
+
+      <p class="recovery-hint recovery-hint-foot">
+        没有恢复码，或者码也丢了？找管理员在后台重置密码。
+      </p>
+    </div>
+  </main>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/recovery.js"></script>
+</body>
+</html>

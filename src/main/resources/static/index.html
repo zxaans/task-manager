@@ -166,6 +166,7 @@
             <input type="checkbox" id="rememberUsername">
             <span>记住用户名</span>
           </label>
+          <a class="auth-link" href="recovery.html">忘记密码？</a>
         </div>
 
         <button class="btn btn-primary btn-block auth-submit" id="loginSubmit" type="submit">
@@ -285,5 +286,20 @@
 
   <script src="js/api.js"></script>
   <script src="js/auth.js"></script>
+
+  <!-- 注册成功后的恢复码弹窗：只在这一次显示，关掉就再也拿不到 -->
+  <div class="recovery-overlay" id="recoveryModal" hidden>
+    <div class="recovery-card" role="dialog" aria-modal="true" aria-labelledby="recoveryTitle">
+      <h2 id="recoveryTitle">保存你的恢复码</h2>
+      <p class="recovery-hint">
+        忘记密码时用它重置。只显示这一次，关掉就没了——丢了只能找管理员重置。
+      </p>
+      <code class="recovery-code" id="recoveryCodeValue"></code>
+      <div class="recovery-actions">
+        <button class="btn btn-ghost" id="copyRecoveryBtn" type="button">复制</button>
+        <button class="btn btn-primary" id="recoveryDoneBtn" type="button">我已保存，进入工作台</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

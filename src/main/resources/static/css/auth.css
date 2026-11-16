@@ -416,3 +416,113 @@
     margin-bottom: 22px;
   }
 }
+
+/* ============ 忘记密码入口 ============ */
+
+.auth-link {
+  font-size: 13px;
+  color: var(--color-primary, #1d84d8);
+  text-decoration: none;
+}
+
+.auth-link:hover {
+  text-decoration: underline;
+}
+
+/* ============ 恢复码弹窗 ============ */
+
+.recovery-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 20, 34, .55);
+  backdrop-filter: blur(3px);
+}
+
+.recovery-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 28px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(8, 20, 34, .28);
+}
+
+.recovery-card h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  color: #10263b;
+}
+
+.recovery-hint {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #5a6b7d;
+}
+
+.recovery-code {
+  display: block;
+  padding: 14px;
+  border-radius: 12px;
+  background: #eef4fb;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 18px;
+  letter-spacing: 1px;
+  text-align: center;
+  color: #12304d;
+  word-break: break-all;
+  user-select: all;
+}
+
+.recovery-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.recovery-actions .btn {
+  flex: 1;
+}
+
+/* ============ 找回密码独立页 ============ */
+
+.recovery-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: linear-gradient(160deg, #eaf3fb 0%, #f7fafd 60%, #eef6f8 100%);
+}
+
+.recovery-wrap {
+  width: 100%;
+  max-width: 440px;
+}
+
+.recovery-card-page {
+  max-width: none;
+}
+
+.recovery-back {
+  display: inline-block;
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: #5a6b7d;
+  text-decoration: none;
+}
+
+.recovery-back:hover {
+  color: #1d84d8;
+}
+
+.recovery-hint-foot {
+  margin-top: 18px;
+  margin-bottom: 0;
+  text-align: center;
+}

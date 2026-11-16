@@ -120,7 +120,10 @@
     var user = {
       username: data.username || previous.username || "",
       nickname: data.nickname || previous.nickname || "",
-      avatar: previous.avatar || null
+      avatar: previous.avatar || null,
+      role: data.role === undefined ? (previous.role || 0) : data.role,
+      mustChangePassword: data.mustChangePassword === undefined
+        ? !!previous.mustChangePassword : !!data.mustChangePassword
     };
     localStorage.setItem(USER_KEY, JSON.stringify(user));
     broadcast("token", { token: session.token, expiresAt: session.expiresAt, user: user });
@@ -132,7 +135,10 @@
       username: profile.username || current.username || "",
       nickname: profile.nickname || current.nickname || "",
       // 头像可能是 null（回退昵称首字），null 也要照实存下来，别退回旧值
-      avatar: profile.avatar || null
+      avatar: profile.avatar || null,
+      role: profile.role === undefined ? (current.role || 0) : profile.role,
+      mustChangePassword: profile.mustChangePassword === undefined
+        ? !!current.mustChangePassword : !!profile.mustChangePassword
     };
     localStorage.setItem(USER_KEY, JSON.stringify(merged));
     // 只同步展示信息，不广播 token：接收侧只写 localStorage，避免形成回环
@@ -420,6 +426,36 @@
     // 注销账号不可逆：密码 + 手打用户名，后端会连同该账号的任务一起删
     deleteAccount: function (body) {
       return request("/auth/account", { method: "DELETE", body: body });
+    },
+    // 忘记密码：用户名 + 恢复码 + 新密码，成功后需要重新登录
+    resetWithRecovery: function (body) {
+      return request("/auth/recovery/reset", { method: "POST", body: body, auth: false });
+    },
+    // 重新生成恢复码：要验当前密码；返回的是新码，旧码立刻作废
+    regenerateRecoveryCode: function (body) {
+      return request("/auth/recovery-code", { method: "POST", body: body });
+    }
+  };
+
+  /* ---------------- 管理后台 ---------------- */
+
+  var adminApi = {
+    list: function (query) {
+      return request("/admin/users", { query: query });
+    },
+    // 返回一次性临时密码；用户下次登录会被强制改密
+    resetPassword: function (id) {
+      return request("/admin/users/" + id + "/reset-password", { method: "POST" });
+    },
+    // 返回一次性新恢复码；旧码立刻作废
+    resetRecoveryCode: function (id) {
+      return request("/admin/users/" + id + "/reset-recovery-code", { method: "POST" });
+    },
+    updateStatus: function (id, status) {
+      return request("/admin/users/" + id + "/status", {
+        method: "PUT",
+        body: { status: status }
+      });
     }
   };
 
@@ -574,6 +610,7 @@
     base: BASE,
     ApiError: ApiError,
     auth: authApi,
+    admin: adminApi,
     tasks: taskApi,
     notifications: notificationApi,
     saveSession: saveSession,

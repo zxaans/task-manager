@@ -1,0 +1,316 @@
+/* 管理后台样式：独立一套，不继承工作台的密集布局 */
+
+* {
+  box-sizing: border-box;
+}
+
+body.admin-page {
+  margin: 0;
+  min-height: 100vh;
+  background: #f2f6fa;
+  color: #16283a;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+}
+
+.admin-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 28px;
+  background: #fff;
+  border-bottom: 1px solid #e2eaf2;
+}
+
+.admin-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  color: #10263b;
+}
+
+.admin-brand strong {
+  font-weight: 600;
+}
+
+.admin-brand-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #1d84d8, #21b6c9);
+}
+
+.admin-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: #5a6b7d;
+}
+
+.admin-link {
+  color: #1d84d8;
+  text-decoration: none;
+}
+
+.admin-link:hover {
+  text-decoration: underline;
+}
+
+.admin-main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+}
+
+.admin-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.admin-input,
+.admin-select {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #d6e1ec;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  color: #16283a;
+}
+
+.admin-input {
+  flex: 1;
+  min-width: 160px;
+}
+
+.admin-input:focus,
+.admin-select:focus {
+  outline: none;
+  border-color: #1d84d8;
+  box-shadow: 0 0 0 3px rgba(29, 132, 216, .14);
+}
+
+.admin-btn {
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid #d6e1ec;
+  border-radius: 10px;
+  background: #fff;
+  color: #24384c;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.admin-btn:hover {
+  border-color: #b9cbdc;
+}
+
+.admin-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.admin-btn-primary {
+  background: #1d84d8;
+  border-color: #1d84d8;
+  color: #fff;
+}
+
+.admin-btn-primary:hover {
+  background: #1a78c6;
+  border-color: #1a78c6;
+}
+
+.admin-btn-sm {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.admin-table-wrap {
+  background: #fff;
+  border: 1px solid #e2eaf2;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 12px 14px;
+  text-align: left;
+  border-bottom: 1px solid #eef3f8;
+  vertical-align: middle;
+}
+
+.admin-table th {
+  background: #f8fbfe;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #5a6b7d;
+  white-space: nowrap;
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-cell-id {
+  color: #7c8fa3;
+  width: 64px;
+}
+
+.admin-cell-num {
+  width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-cell-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.admin-cell-empty {
+  padding: 28px;
+  text-align: center;
+  color: #7c8fa3;
+}
+
+.admin-empty {
+  margin: 0;
+  padding: 28px;
+  text-align: center;
+  color: #7c8fa3;
+}
+
+.admin-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef3f8;
+  color: #4a5d70;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.admin-tag.is-admin {
+  background: #e6f1fd;
+  color: #1565a8;
+}
+
+.admin-tag.is-on {
+  background: #e7f7ee;
+  color: #17804a;
+}
+
+.admin-tag.is-off {
+  background: #fdeaea;
+  color: #b03636;
+}
+
+.admin-tag.is-warn {
+  background: #fff4e0;
+  color: #9a6412;
+}
+
+.admin-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.admin-page-info {
+  font-size: 13px;
+  color: #5a6b7d;
+}
+
+.admin-note {
+  margin-top: 22px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #7c8fa3;
+}
+
+/* ============ 一次性凭证弹窗 ============ */
+
+.admin-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 20, 34, .55);
+}
+
+.admin-modal-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 26px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(8, 20, 34, .28);
+}
+
+.admin-modal-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.admin-modal-hint {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #5a6b7d;
+}
+
+.admin-secret {
+  display: block;
+  padding: 14px;
+  border-radius: 10px;
+  background: #eef4fb;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 17px;
+  letter-spacing: 1px;
+  text-align: center;
+  color: #12304d;
+  word-break: break-all;
+  user-select: all;
+}
+
+.admin-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.admin-modal-actions .admin-btn {
+  flex: 1;
+}
+
+@media (max-width: 760px) {
+  .admin-toolbar {
+    flex-wrap: wrap;
+  }
+
+  .admin-table th:nth-child(1),
+  .admin-table td:nth-child(1),
+  .admin-table th:nth-child(7),
+  .admin-table td:nth-child(7) {
+    display: none;
+  }
+}

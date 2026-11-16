@@ -82,7 +82,19 @@
           </svg>
           刷新账号信息
         </button>
+        <button class="menu-item" id="adminPanelBtn" type="button" role="menuitem" tabindex="-1" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 4v5c0 5-3.4 8.4-8 9-4.6-.6-8-4-8-9V7Z"/><path d="m9 12 2 2 4-4"/>
+          </svg>
+          管理后台
+        </button>
         <div class="menu-divider" role="separator"></div>
+        <button class="menu-item" id="regenRecoveryBtn" type="button" role="menuitem" tabindex="-1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l8 4v5c0 5-3.4 8.4-8 9-4.6-.6-8-4-8-9V7Z"/><path d="M9 12h6"/><path d="M12 9v6"/>
+          </svg>
+          重新生成恢复码
+        </button>
         <button class="menu-item" id="changePasswordBtn" type="button" role="menuitem" tabindex="-1">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 8.8-8.8"/><path d="m17 8 2.5 2.5"/><path d="m19.5 5.5 2 2"/>
@@ -499,7 +511,56 @@
   </div>
 </div>
 
-<!-- ============ 修改密码弹窗 ============ -->
+<!-- ============ 重新生成恢复码 ============ -->
+<div class="modal-backdrop" id="recoveryCodeModal" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="recoveryCodeModalTitle">
+    <div class="modal-header">
+      <div>
+        <h2 class="modal-title" id="recoveryCodeModalTitle">重新生成恢复码</h2>
+        <p class="modal-subtitle">旧码会立刻作废，新码只显示这一次。</p>
+      </div>
+      <button class="modal-close" type="button" data-close="recoveryCodeModal" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <form id="recoveryCodeForm" novalidate>
+      <div class="modal-body">
+        <div class="alert alert-error" id="recoveryCodeAlert" role="alert" hidden>
+          <span id="recoveryCodeAlertText"></span>
+        </div>
+
+        <div class="field" id="recoveryVerifyField">
+          <label for="recoveryVerifyPassword">当前密码</label>
+          <div class="control has-icon">
+            <span class="control-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+            </span>
+            <input class="input" id="recoveryVerifyPassword" type="password"
+                   autocomplete="current-password" maxlength="64" placeholder="先验证是你本人">
+          </div>
+          <span class="field-error" id="recoveryVerifyError"></span>
+        </div>
+
+        <div class="recovery-result" id="recoveryResult" hidden>
+          <p class="recovery-result-hint">抄下来存好，关掉就再也看不到了。</p>
+          <code class="recovery-code-block" id="recoveryNewCode"></code>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" type="button" data-close="recoveryCodeModal">关闭</button>
+        <button class="btn btn-primary" id="recoveryCodeSubmit" type="submit">生成新码</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
 <div class="modal-backdrop" id="passwordModal" aria-hidden="true">
   <div class="modal modal-sm" role="dialog" aria-modal="true" aria-labelledby="passwordModalTitle">
     <div class="modal-header">

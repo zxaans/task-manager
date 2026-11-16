@@ -215,6 +215,9 @@ jwt:
     - /
     - /index.html
     - /app.html
+    # 找回密码页与管理后台页：页面本身没有数据，接口各自鉴权
+    - /recovery.html
+    - /admin.html
     - /favicon.ico
     - /favicon.svg
     - /css/**

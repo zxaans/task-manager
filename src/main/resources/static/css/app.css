@@ -1474,3 +1474,29 @@
   font-size: 13px;
   text-align: center;
 }
+
+/* ============ 恢复码结果 ============ */
+
+.recovery-result {
+  margin-top: 16px;
+}
+
+.recovery-result-hint {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--ink-400);
+}
+
+.recovery-code-block {
+  display: block;
+  padding: 14px;
+  border-radius: 12px;
+  background: #eef4fb;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 17px;
+  letter-spacing: 1px;
+  text-align: center;
+  color: #12304d;
+  word-break: break-all;
+  user-select: all;
+}

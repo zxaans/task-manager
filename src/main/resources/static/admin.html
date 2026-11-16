@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="TaskFlow 管理后台：用户列表、重置密码、启用禁用。">
+  <title>管理后台 · TaskFlow</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin-page">
+
+  <header class="admin-top">
+    <div class="admin-brand">
+      <span class="admin-brand-mark" aria-hidden="true"></span>
+      TaskFlow <strong>管理后台</strong>
+    </div>
+    <div class="admin-top-actions">
+      <span class="admin-me" id="adminMe">—</span>
+      <a class="admin-link" href="app.html">返回工作台</a>
+    </div>
+  </header>
+
+  <main class="admin-main">
+    <section class="admin-toolbar" aria-label="筛选">
+      <input class="admin-input" id="searchInput" type="search"
+             placeholder="搜索用户名或昵称" maxlength="50" autocomplete="off">
+      <select class="admin-select" id="statusFilter">
+        <option value="">全部状态</option>
+        <option value="1">启用</option>
+        <option value="0">禁用</option>
+      </select>
+      <button class="admin-btn admin-btn-primary" id="searchBtn" type="button">搜索</button>
+    </section>
+
+    <section class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>用户名</th>
+            <th>昵称</th>
+            <th>角色</th>
+            <th>状态</th>
+            <th>任务数</th>
+            <th>注册时间</th>
+            <th class="admin-col-actions">操作</th>
+          </tr>
+        </thead>
+        <tbody id="userRows"></tbody>
+      </table>
+      <p class="admin-empty" id="emptyHint" hidden>没有匹配的用户</p>
+    </section>
+
+    <section class="admin-pager" aria-label="分页">
+      <button class="admin-btn" id="prevPage" type="button">上一页</button>
+      <span class="admin-page-info" id="pageInfo">—</span>
+      <button class="admin-btn" id="nextPage" type="button">下一页</button>
+    </section>
+
+    <p class="admin-note">
+      后台只看账号信息，不展示用户的任务内容。重置密码后对方所有设备会下线，
+      下次登录必须先改密码。
+    </p>
+  </main>
+
+  <!-- 一次性凭证弹窗：临时密码 / 新恢复码，关掉就没了 -->
+  <div class="admin-modal" id="secretModal" hidden>
+    <div class="admin-modal-card" role="dialog" aria-modal="true" aria-labelledby="secretTitle">
+      <h2 id="secretTitle">—</h2>
+      <p class="admin-modal-hint" id="secretHint"></p>
+      <code class="admin-secret" id="secretValue"></code>
+      <div class="admin-modal-actions">
+        <button class="admin-btn" id="copySecretBtn" type="button">复制</button>
+        <button class="admin-btn admin-btn-primary" id="closeSecretBtn" type="button">我已抄下</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
