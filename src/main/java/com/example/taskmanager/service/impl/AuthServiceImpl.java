@@ -278,6 +278,8 @@ public class AuthServiceImpl implements AuthService {
                 .username(user.getUsername())
                 .nickname(user.getNickname())
                 .avatar(user.getAvatar())
+                .role(user.getRole() == null ? Constants.UserRole.NORMAL : user.getRole())
+                .mustChangePassword(Integer.valueOf(1).equals(user.getMustChangePassword()))
                 .build();
     }
 
@@ -470,6 +472,8 @@ public class AuthServiceImpl implements AuthService {
                 .expiresIn(jwtUtil.getExpirationSeconds())
                 .username(user.getUsername())
                 .nickname(user.getNickname())
+                .role(user.getRole() == null ? Constants.UserRole.NORMAL : user.getRole())
+                .mustChangePassword(Integer.valueOf(1).equals(user.getMustChangePassword()))
                 .build();
     }
 

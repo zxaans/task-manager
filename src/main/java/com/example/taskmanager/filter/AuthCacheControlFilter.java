@@ -24,6 +24,7 @@ import java.io.IOException;
 public class AuthCacheControlFilter extends OncePerRequestFilter {
 
     private static final String AUTH_PREFIX = "/auth/";
+    private static final String ADMIN_PREFIX = "/admin/";
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -31,7 +32,8 @@ public class AuthCacheControlFilter extends OncePerRequestFilter {
         String contextPath = request.getContextPath();
         String path = (contextPath == null || contextPath.isEmpty())
                 ? uri : uri.substring(contextPath.length());
-        return !path.startsWith(AUTH_PREFIX);
+        // 管理接口的响应里有临时密码和恢复码明文，中间层缓存下来就是多一份泄漏面
+        return !path.startsWith(AUTH_PREFIX) && !path.startsWith(ADMIN_PREFIX);
     }
 
     @Override

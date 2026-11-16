@@ -5,6 +5,7 @@ import com.example.taskmanager.entity.Task;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 任务数据访问接口
@@ -186,6 +187,17 @@ public interface TaskMapper {
      * 所以统计卡的一次性部分单独走这条，不和循环混在一起。
      */
     List<StatusCount> countOneOffByStatus(@Param("userId") Long userId);
+
+    /**
+     * 管理后台：批量统计多个用户的任务数量
+     *
+     * 一次 SQL 拿完，不在列表里逐行查（N+1）。
+     * 调用方负责：空集合直接跳过（IN () 是语法错误）、没出现在结果里的 id 补 0。
+     *
+     * @param userIds 用户ID集合，调用方保证非空
+     * @return 每行 { userId, taskCount }
+     */
+    List<Map<String, Object>> countByUserIds(@Param("userIds") List<Long> userIds);
 
     /**
      * 状态统计内部类

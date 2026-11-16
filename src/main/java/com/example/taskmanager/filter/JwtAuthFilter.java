@@ -26,6 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
 
 /**
  * JWT 鉴权过滤器
@@ -45,6 +46,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private static final String AUTH_HEADER = "Authorization";
     private static final String BEARER_PREFIX = "Bearer ";
+
+    /**
+     * 强制改密期间仍然放行的路径
+     *
+     * 只有三条：改密码（不然用户永远出不去）、查资料（前端要拿资料渲染改密框）、退出。
+     * logout 本来就在 jwt.whitelist 里、根本不进过滤器，列在这里是文档性冗余，
+     * 哪天有人把它移出白名单时仍然安全。
+     */
+    private static final Set<String> PASSWORD_CHANGE_ALLOWED_PATHS =
+            Set.of("/auth/password", "/auth/me", "/auth/logout");
 
     private final JwtUtil jwtUtil;
     private final JwtProperties jwtProperties;
@@ -128,10 +139,22 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 return;
             }
 
+            // 管理员重置密码后置位：除改密、查资料、退出以外一律拦住。
+            // 管理员知道临时密码，不强制改就等于「管理员永远知道用户密码」。
+            if (Integer.valueOf(1).equals(user.getMustChangePassword())
+                    && !PASSWORD_CHANGE_ALLOWED_PATHS.contains(path)) {
+                writeError(response, Constants.HttpStatus.FORBIDDEN,
+                        Constants.ErrorCode.MUST_CHANGE_PASSWORD, "请先修改密码");
+                return;
+            }
+
             // 身份信息挂 request，后续代码直接取；不用 ThreadLocal，省掉忘记清理的坑
             request.setAttribute("userId", userId);
             request.setAttribute("username", claims.get("username", String.class));
             request.setAttribute("jti", jti);
+            // 角色每请求都来自数据库当前值：踢掉管理员权限立刻生效，不信 token payload
+            request.setAttribute("role", user.getRole() == null
+                    ? Constants.UserRole.NORMAL : user.getRole());
             request.setAttribute("tokenRemainingSeconds", jwtUtil.getRemainingSeconds(claims));
             chain.doFilter(request, response);
         } catch (ExpiredJwtException e) {

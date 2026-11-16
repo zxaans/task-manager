@@ -3,6 +3,8 @@ package com.example.taskmanager.mapper;
 import com.example.taskmanager.entity.SysUser;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
+
 /**
  * 用户数据访问接口
  *
@@ -99,6 +101,49 @@ public interface SysUserMapper {
      * @return 影响行数
      */
     int updateRole(@Param("id") Long id, @Param("role") Integer role);
+
+    /**
+     * 更新账号状态（管理后台启用/禁用）
+     *
+     * @param id     用户ID
+     * @param status 0=禁用，1=启用
+     * @return 影响行数
+     */
+    int updateStatus(@Param("id") Long id, @Param("status") Integer status);
+
+    /**
+     * 管理后台分页查用户
+     *
+     * keyword 同时匹配 username / nickname；status 为 null 表示不过滤。
+     * 只查展示需要的列，password_hash 和 recovery_code_hash 不在 SQL 里出现。
+     *
+     * @param keyword 搜索词，可为 null
+     * @param status  状态过滤，可为 null
+     * @param offset  偏移量
+     * @param limit   每页条数
+     * @return 当前页用户
+     */
+    List<SysUser> selectPage(@Param("keyword") String keyword,
+                             @Param("status") Integer status,
+                             @Param("offset") int offset,
+                             @Param("limit") int limit);
+
+    /**
+     * 管理后台分页总数，条件与 selectPage 一致
+     */
+    long countUsers(@Param("keyword") String keyword, @Param("status") Integer status);
+
+    /**
+     * 管理员重置密码：新哈希 + 强制改密标记 + 版本 +1，一条 SQL 写完
+     *
+     * 不能复用 updatePassword：那条会把 must_change_password 清成 0，
+     * 刚设的强制改密立刻失效。
+     *
+     * @param id           用户ID
+     * @param passwordHash 临时密码的 BCrypt 哈希
+     * @return 影响行数
+     */
+    int updatePasswordAndForceChange(@Param("id") Long id, @Param("passwordHash") String passwordHash);
 
     /**
      * 删除用户（注销账号）

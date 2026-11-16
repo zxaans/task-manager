@@ -47,13 +47,65 @@
         WHERE id = #{id}
     </select>
 
-    <!-- 改密码 + token 版本 +1，一条 SQL 完成，不留"密码已变但旧 token 还没废"的窗口 -->
+    <!--
+      用户自己改密码：换哈希 + 版本 +1，同时把强制改密标记清 0。
+      管理员重置走 updatePasswordAndForceChange，那条会把标记置 1，别混用。
+    -->
     <update id="updatePassword">
         UPDATE sys_user
         SET password_hash = #{passwordHash},
-            token_version = token_version + 1
+            token_version = token_version + 1,
+            must_change_password = 0
         WHERE id = #{id}
     </update>
+
+    <!-- 管理员重置密码：临时密码 + 强制用户下次登录改掉 + 踢掉所有旧 token -->
+    <update id="updatePasswordAndForceChange">
+        UPDATE sys_user
+        SET password_hash = #{passwordHash},
+            token_version = token_version + 1,
+            must_change_password = 1
+        WHERE id = #{id}
+    </update>
+
+    <!-- 管理后台：启用/禁用 -->
+    <update id="updateStatus">
+        UPDATE sys_user SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <!--
+      管理后台列表：只查展示需要的列，password_hash / recovery_code_hash 不出现在 SQL 里。
+      keyword 用 #{} 拼接，不转义 % 和 _（这是搜索不是精确匹配）。
+    -->
+    <select id="selectPage" resultMap="SysUserResultMap">
+        SELECT id, username, nickname, avatar, status, role,
+               must_change_password, token_version, create_time, update_time
+        FROM sys_user
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%')
+                OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countUsers" resultType="long">
+        SELECT COUNT(*) FROM sys_user
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (username LIKE CONCAT('%', #{keyword}, '%')
+                OR nickname LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+    </select>
 
     <!-- 改资料：昵称和头像一条 SQL 写完，不会出现"昵称改了头像没改"的中间态 -->
     <update id="updateProfile">

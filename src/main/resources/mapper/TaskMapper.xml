@@ -339,4 +339,15 @@
         GROUP BY status
     </select>
 
+    <!-- 管理后台：一次查出多个用户的任务数，避免在列表里逐行查（N+1） -->
+    <select id="countByUserIds" resultType="java.util.Map">
+        SELECT user_id AS userId, COUNT(*) AS taskCount
+        FROM task
+        WHERE user_id IN
+        <foreach collection="userIds" item="userId" open="(" separator="," close=")">
+            #{userId}
+        </foreach>
+        GROUP BY user_id
+    </select>
+
 </mapper>
