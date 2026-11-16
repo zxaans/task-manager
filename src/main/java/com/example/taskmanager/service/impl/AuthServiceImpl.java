@@ -5,7 +5,9 @@ import com.example.taskmanager.dto.AuthSession;
 import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
+import com.example.taskmanager.dto.RecoveryResetRequest;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.RegisterSession;
 import com.example.taskmanager.dto.UpdateProfileRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.entity.SysUser;
@@ -18,11 +20,13 @@ import com.example.taskmanager.service.AuthService;
 import com.example.taskmanager.service.LoginAttemptService;
 import com.example.taskmanager.config.RegisterProperties;
 import com.example.taskmanager.service.NotificationService;
+import com.example.taskmanager.service.PasswordPolicy;
+import com.example.taskmanager.service.RecoveryAttemptService;
 import com.example.taskmanager.service.RefreshTokenService;
 import com.example.taskmanager.service.TokenBlacklistService;
 import com.example.taskmanager.service.UserPasswordVerifier;
-import com.example.taskmanager.service.PasswordPolicy;
 import com.example.taskmanager.util.JwtUtil;
+import com.example.taskmanager.util.RecoveryCodeUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -71,6 +75,7 @@ public class AuthServiceImpl implements AuthService {
     private final NotificationService notificationService;
     private final RegisterProperties registerProperties;
     private final PasswordPolicy passwordPolicy;
+    private final RecoveryAttemptService recoveryAttemptService;
 
     @Override
     @Transactional
@@ -117,7 +122,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public AuthSession register(RegisterRequest request) {
+    public RegisterSession register(RegisterRequest request) {
         // 紧急制动：注册通道关掉时一律拒绝，连用户名都不查
         if (!registerProperties.isEnabled()) {
             throw new BusinessException(Constants.ErrorCode.REGISTER_DISABLED, "注册暂未开放");
@@ -174,8 +179,77 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(Constants.ErrorCode.USERNAME_TAKEN, USERNAME_TAKEN_MESSAGE);
         }
 
+        // 恢复码只在注册这一刻返回一次，库里只留哈希
+        String recoveryCode = RecoveryCodeUtil.generate();
+        sysUserMapper.updateRecoveryCodeHash(user.getId(), RecoveryCodeUtil.hash(recoveryCode));
+
         log.info("注册成功: userId={}, username={}", user.getId(), user.getUsername());
-        return buildAuthSession(user);
+        return new RegisterSession(buildAuthSession(user), recoveryCode);
+    }
+
+    /**
+     * 重新生成恢复码
+     *
+     * 只生成、不查询：能随时取回旧码等于把恢复码变成明文密码，
+     * 一次会话劫持就能升级成永久后门。
+     */
+    @Override
+    @Transactional
+    public String regenerateRecoveryCode(Long userId, String password) {
+        userPasswordVerifier.verify(userId, password);
+
+        String recoveryCode = RecoveryCodeUtil.generate();
+        sysUserMapper.updateRecoveryCodeHash(userId, RecoveryCodeUtil.hash(recoveryCode));
+        log.info("重新生成恢复码: userId={}", userId);
+        return recoveryCode;
+    }
+
+    /**
+     * 用恢复码重置密码
+     *
+     * 顺序：限流 → 查用户 + 验码 → 验密码强度 → CAS 重置。密码太弱时直接返回，
+     * 码不会被消耗，用户可以改个强密码再来。
+     */
+    @Override
+    @Transactional
+    public void resetPasswordByRecoveryCode(RecoveryResetRequest request, String clientIp) {
+        String username = request.getUsername().trim();
+
+        if (recoveryAttemptService.isBlocked(username, clientIp)) {
+            log.warn("恢复码尝试次数过多: username={}", username);
+            throw new BusinessException(Constants.ErrorCode.RECOVERY_RATE_LIMITED,
+                    "尝试次数过多，请稍后再试");
+        }
+
+        SysUser user = sysUserMapper.selectByUsername(username);
+        String stored = user == null ? null : user.getRecoveryCodeHash();
+        boolean matched = stored != null && MessageDigest.isEqual(
+                stored.getBytes(StandardCharsets.UTF_8),
+                RecoveryCodeUtil.hash(request.getRecoveryCode()).getBytes(StandardCharsets.UTF_8));
+
+        // 用户名不存在、没有恢复码、码不对，对外是同一句话：区分等于送枚举
+        if (!matched) {
+            recoveryAttemptService.recordFailure(username, clientIp);
+            log.warn("恢复码校验失败: username={}", username);
+            throw new BusinessException(Constants.ErrorCode.RECOVERY_CODE_INVALID,
+                    "用户名或恢复码无效");
+        }
+
+        passwordPolicy.validate(request.getNewPassword());
+
+        int rows = sysUserMapper.resetPasswordByRecoveryCode(user.getId(), stored,
+                passwordEncoder.encode(request.getNewPassword()));
+        if (rows != 1) {
+            // 并发下同一张码已经被别人用掉：CAS 条件没命中
+            recoveryAttemptService.recordFailure(username, clientIp);
+            throw new BusinessException(Constants.ErrorCode.RECOVERY_CODE_INVALID,
+                    "用户名或恢复码无效");
+        }
+
+        // token_version 只让 access token 失效，refresh 链要单独撤，否则旧设备还能续
+        refreshTokenService.revokeAllForUser(user.getId());
+        recoveryAttemptService.clear(username);
+        log.info("恢复码重置密码成功: userId={}", user.getId());
     }
 
     /**

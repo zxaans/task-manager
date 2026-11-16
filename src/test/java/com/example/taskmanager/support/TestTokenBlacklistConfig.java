@@ -51,4 +51,13 @@ public class TestTokenBlacklistConfig {
             @Value("${auth.password-verify.max-attempts:5}") int maxAttempts) {
         return new InMemoryPasswordVerifyLimiter(maxAttempts);
     }
+
+    /** 恢复码限流的内存替身；fail-open 语义由生产实现负责，这里只需计数正确 */
+    @Bean
+    @Primary
+    public InMemoryRecoveryAttemptService inMemoryRecoveryAttemptService(
+            @Value("${auth.recovery.max-attempts:5}") int maxAttempts,
+            @Value("${auth.recovery.ip-max-attempts:20}") int ipMaxAttempts) {
+        return new InMemoryRecoveryAttemptService(maxAttempts, ipMaxAttempts);
+    }
 }

@@ -60,7 +60,7 @@ class RefreshTokenConcurrencyTest {
         RegisterRequest request = new RegisterRequest();
         request.setUsername(username);
         request.setPassword("refresh123");
-        AuthSession login = authService.register(request);
+        AuthSession login = authService.register(request).session();
         String rawToken = login.refreshToken();
 
         ExecutorService pool = Executors.newFixedThreadPool(2);

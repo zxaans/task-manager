@@ -66,6 +66,31 @@ public interface SysUserMapper {
                       @Param("avatar") String avatar);
 
     /**
+     * 写入新的恢复码哈希（旧码直接被覆盖）
+     * 注册、资料页重新生成、管理员重置三处共用
+     *
+     * @param id   用户ID
+     * @param hash 恢复码的 SHA-256 十六进制
+     * @return 影响行数
+     */
+    int updateRecoveryCodeHash(@Param("id") Long id, @Param("hash") String hash);
+
+    /**
+     * 用恢复码重置密码：CAS，码对得上且还没用过才生效
+     *
+     * 同时把 recovery_code_hash 置 NULL：恢复码是明文展示过的东西，
+     * 用一次就必须作废，否则泄露的码能无限重放。
+     *
+     * @param id           用户ID
+     * @param hash         旧码哈希，作为 CAS 条件
+     * @param passwordHash 新密码的 BCrypt 哈希
+     * @return 影响行数；0 表示码已经被别人用掉或对不上
+     */
+    int resetPasswordByRecoveryCode(@Param("id") Long id,
+                                    @Param("hash") String hash,
+                                    @Param("passwordHash") String passwordHash);
+
+    /**
      * 改角色：管理员引导用
      * 只提升不收回——变量清空不会把权限降回去，收回权限要改库
      *

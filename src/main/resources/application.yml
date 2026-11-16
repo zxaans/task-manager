@@ -171,6 +171,11 @@ auth:
   password-verify:
     max-attempts: 5        # 连续错几次后锁定
     lock-minutes: 15       # 锁定时长；每次失败都会续期
+  # 恢复码尝试限流：和登录分开计数，且是 fail-open（Redis 挂了要能自救）
+  recovery:
+    max-attempts: 5        # 同一用户名连续错几次后锁定
+    ip-max-attempts: 20    # 同一来源 IP 连续错几次后锁定
+    lock-minutes: 15       # 锁定时长；每次失败都会续期
   # refresh token 老行清理：登录时清自己，定时任务兜底清休眠用户的残留
   refresh-cleanup:
     enabled: true
@@ -201,6 +206,8 @@ jwt:
   whitelist:
     - /auth/login
     - /auth/register
+    # 找回密码必须匿名：用户就是进不来才用它的
+    - /auth/recovery/reset
     # 刷新和注销必须放行：前者只认 Cookie，后者要能在 access token 过期后依然清链
     - /auth/refresh
     - /auth/logout

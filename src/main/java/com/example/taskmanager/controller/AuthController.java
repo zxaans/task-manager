@@ -8,6 +8,8 @@ import com.example.taskmanager.dto.DeleteAccountRequest;
 import com.example.taskmanager.dto.LoginRequest;
 import com.example.taskmanager.dto.LoginResponse;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.RegisterResponse;
+import com.example.taskmanager.dto.RegisterSession;
 import com.example.taskmanager.dto.UpdateProfileRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 import com.example.taskmanager.exception.RefreshTokenException;
@@ -24,6 +26,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.BeanUtils;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -65,12 +68,17 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @Operation(summary = "注册", description = "创建账号并直接返回 JWT，用户名唯一")
-    public Result<LoginResponse> register(@Valid @RequestBody RegisterRequest request,
-                                          HttpServletResponse response) {
-        AuthSession session = authService.register(request);
-        refreshTokenCookie.write(response, session.refreshToken());
-        return Result.success(session.response());
+    @Operation(summary = "注册", description = "创建账号并直接返回 JWT，用户名唯一；恢复码只在这里出现一次")
+    public Result<RegisterResponse> register(@Valid @RequestBody RegisterRequest request,
+                                             HttpServletResponse response) {
+        RegisterSession result = authService.register(request);
+        refreshTokenCookie.write(response, result.session().refreshToken());
+
+        // 复制而不是手抄字段：以后 LoginResponse 加字段，这里自动跟上
+        RegisterResponse body = new RegisterResponse();
+        BeanUtils.copyProperties(result.session().response(), body);
+        body.setRecoveryCode(result.recoveryCode());
+        return Result.success(body);
     }
 
     @PostMapping("/refresh")

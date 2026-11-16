@@ -3,7 +3,9 @@ package com.example.taskmanager.service;
 import com.example.taskmanager.dto.AuthSession;
 import com.example.taskmanager.dto.ChangePasswordRequest;
 import com.example.taskmanager.dto.LoginRequest;
+import com.example.taskmanager.dto.RecoveryResetRequest;
 import com.example.taskmanager.dto.RegisterRequest;
+import com.example.taskmanager.dto.RegisterSession;
 import com.example.taskmanager.dto.UpdateProfileRequest;
 import com.example.taskmanager.dto.UserProfileResponse;
 
@@ -29,10 +31,32 @@ public interface AuthService {
      * 注册并直接登录
      *
      * @param request 注册请求（已通过 @Valid 校验）
-     * @return access token 与展示信息，外加一枚新的 refresh 原串
+     * @return 会话 + 一次性恢复码（库里只存哈希）
      * @throws com.example.taskmanager.exception.BusinessException 用户名不可用
      */
-    AuthSession register(RegisterRequest request);
+    RegisterSession register(RegisterRequest request);
+
+    /**
+     * 重新生成恢复码
+     *
+     * 要验当前密码：这张码能重置密码，不能只凭一个登录态就发出去。
+     * 只生成新码、旧码立刻作废，不提供任何读取已有码的路径。
+     *
+     * @param userId   当前登录用户ID
+     * @param password 当前登录密码
+     * @return 新的恢复码（只出现这一次）
+     */
+    String regenerateRecoveryCode(Long userId, String password);
+
+    /**
+     * 用恢复码重置密码
+     *
+     * 成功后：换密码、token_version + 1、清强制改密标记、作废恢复码、撤销全部 refresh 链。
+     *
+     * @param request  用户名 + 恢复码 + 新密码
+     * @param clientIp 客户端 IP，用于按来源限流
+     */
+    void resetPasswordByRecoveryCode(RecoveryResetRequest request, String clientIp);
 
     /**
      * 用 refresh 原串换新的 access token

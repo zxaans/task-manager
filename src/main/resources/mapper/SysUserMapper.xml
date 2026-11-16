@@ -68,6 +68,24 @@
         UPDATE sys_user SET role = #{role} WHERE id = #{id}
     </update>
 
+    <!-- 写新恢复码哈希：三处生成场景共用，旧码直接被覆盖 -->
+    <update id="updateRecoveryCodeHash">
+        UPDATE sys_user SET recovery_code_hash = #{hash} WHERE id = #{id}
+    </update>
+
+    <!--
+      恢复码重置密码：一条 SQL 同时换密码、版本 +1、清强制改密标记、作废恢复码。
+      带 recovery_code_hash = #{hash} 是 CAS：并发下同一张码只能成功一次。
+    -->
+    <update id="resetPasswordByRecoveryCode">
+        UPDATE sys_user
+        SET password_hash = #{passwordHash},
+            token_version = token_version + 1,
+            must_change_password = 0,
+            recovery_code_hash = NULL
+        WHERE id = #{id} AND recovery_code_hash = #{hash}
+    </update>
+
     <!-- 注销账号：任务由调用方先删，这里只删账号 -->
     <delete id="deleteById" parameterType="java.lang.Long">
         DELETE FROM sys_user WHERE id = #{id}

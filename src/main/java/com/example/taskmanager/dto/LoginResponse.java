@@ -2,17 +2,19 @@ package com.example.taskmanager.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 /**
  * 登录响应
  *
  * 只返回 token 和展示用信息，绝不包含密码哈希。
+ * role 与 mustChangePassword 让前端决定要不要显示管理入口、要不要强制弹改密框；
+ * 真正的权限判断在服务端，不依赖这两个字段。
  */
 @Data
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 @Schema(description = "登录响应")
@@ -32,4 +34,10 @@ public class LoginResponse {
 
     @Schema(description = "昵称")
     private String nickname;
+
+    @Schema(description = "角色：0=普通用户，1=管理员")
+    private Integer role;
+
+    @Schema(description = "true 表示必须先修改密码才能使用其他接口")
+    private Boolean mustChangePassword;
 }
