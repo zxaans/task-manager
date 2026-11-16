@@ -48,6 +48,9 @@ class AdminApiTest {
     @Autowired
     private SysUserMapper sysUserMapper;
 
+    @Autowired
+    private com.example.taskmanager.config.JwtProperties jwtProperties;
+
     /* ---------------- 权限矩阵 ---------------- */
 
     @Test
@@ -155,6 +158,37 @@ class AdminApiTest {
     }
 
     @Test
+    void disablingUserShouldRevokeRefreshChain() throws Exception {
+        String adminName = uniqueName();
+        String adminToken = register(adminName);
+        promote(userIdOf(adminToken));
+
+        MvcResult registration = registerRaw(uniqueName());
+        long victimId = userIdOf(body(registration, "$.data.token"));
+        jakarta.servlet.http.Cookie refreshCookie = registration.getResponse()
+                .getCookie(jwtProperties.getRefresh().getCookieName());
+        assertNotNull(refreshCookie, "注册响应应该种 refresh Cookie");
+
+        // 禁用（此时 refresh 本来就会被 status 检查拦住，测不出链路有没有撤）
+        mockMvc.perform(put("/admin/users/" + victimId + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":0}"))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+
+        // 再启用：如果禁用时没撤 refresh 链，这张旧 Cookie 现在还能换出新 token，
+        // 等于「重新启用之后不用重新登录」。这里必须 30014。
+        mockMvc.perform(put("/admin/users/" + victimId + "/status")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":1}"))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+
+        mockMvc.perform(post("/auth/refresh").cookie(refreshCookie))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.REFRESH_SESSION_REVOKED));
+    }
+
+    @Test
     void unknownTargetShouldReturnUserNotFound() throws Exception {
         String adminName = uniqueName();
         String adminToken = register(adminName);
@@ -202,12 +236,19 @@ class AdminApiTest {
     }
 
     private String register(String username) throws Exception {
-        String body = mockMvc.perform(post("/auth/register")
+        return body(registerRaw(username), "$.data.token");
+    }
+
+    private MvcResult registerRaw(String username) throws Exception {
+        return mockMvc.perform(post("/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"" + username + "\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
-                .andReturn().getResponse().getContentAsString();
-        return JsonPath.read(body, "$.data.token");
+                .andReturn();
+    }
+
+    private String body(MvcResult result, String path) throws Exception {
+        return JsonPath.read(result.getResponse().getContentAsString(), path);
     }
 
     private long userIdOf(String token) throws Exception {

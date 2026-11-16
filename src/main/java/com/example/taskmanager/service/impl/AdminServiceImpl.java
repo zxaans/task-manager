@@ -148,6 +148,13 @@ public class AdminServiceImpl implements AdminService {
         SysUser target = requireUser(targetId);
         sysUserMapper.updateStatus(target.getId(), status);
 
+        // 禁用时顺手撤掉 refresh 链：不撤的话对方手里那张 Cookie 还能续出新 token
+        // （虽然每个请求都会被 status 拦掉，但语义上"禁用"应该是干净利落地断掉）。
+        // 代价是重新启用后要重新登录——这正是想要的效果。
+        if (status == Constants.UserStatus.DISABLED) {
+            refreshTokenService.revokeAllForUser(target.getId());
+        }
+
         log.info("管理员操作: operatorId={}, targetId={}, action=UPDATE_STATUS, status={}",
                 operatorId, target.getId(), status);
     }
