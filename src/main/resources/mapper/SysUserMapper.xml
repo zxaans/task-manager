@@ -15,6 +15,9 @@
         <result column="nickname" property="nickname" jdbcType="VARCHAR"/>
         <result column="avatar" property="avatar" jdbcType="VARCHAR"/>
         <result column="status" property="status" jdbcType="INTEGER"/>
+        <result column="role" property="role" jdbcType="INTEGER"/>
+        <result column="must_change_password" property="mustChangePassword" jdbcType="INTEGER"/>
+        <result column="recovery_code_hash" property="recoveryCodeHash" jdbcType="VARCHAR"/>
         <result column="token_version" property="tokenVersion" jdbcType="INTEGER"/>
         <result column="create_time" property="createTime" jdbcType="TIMESTAMP"/>
         <result column="update_time" property="updateTime" jdbcType="TIMESTAMP"/>
@@ -23,20 +26,23 @@
     <!-- 新增用户：username 唯一索引负责并发去重 -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id"
             parameterType="com.example.taskmanager.entity.SysUser">
-        INSERT INTO sys_user (username, password_hash, nickname, status)
-        VALUES (#{username}, #{passwordHash}, #{nickname}, #{status})
+        INSERT INTO sys_user (username, password_hash, nickname, status, role, must_change_password)
+        VALUES (#{username}, #{passwordHash}, #{nickname}, #{status},
+                COALESCE(#{role}, 0), COALESCE(#{mustChangePassword}, 0))
     </insert>
 
     <!-- 登录只按用户名精确查，命中 uk_username 唯一索引 -->
     <select id="selectByUsername" resultMap="SysUserResultMap" parameterType="java.lang.String">
-        SELECT id, username, password_hash, nickname, avatar, status, token_version, create_time, update_time
+        SELECT id, username, password_hash, nickname, avatar, status, role,
+               must_change_password, recovery_code_hash, token_version, create_time, update_time
         FROM sys_user
         WHERE username = #{username}
     </select>
 
     <!-- /auth/me 和鉴权过滤器：按主键取资料 -->
     <select id="selectById" resultMap="SysUserResultMap" parameterType="java.lang.Long">
-        SELECT id, username, password_hash, nickname, avatar, status, token_version, create_time, update_time
+        SELECT id, username, password_hash, nickname, avatar, status, role,
+               must_change_password, recovery_code_hash, token_version, create_time, update_time
         FROM sys_user
         WHERE id = #{id}
     </select>
@@ -55,6 +61,11 @@
         SET nickname = #{nickname},
             avatar = #{avatar}
         WHERE id = #{id}
+    </update>
+
+    <!-- 管理员引导：把已存在的账号提升为管理员，不建号 -->
+    <update id="updateRole">
+        UPDATE sys_user SET role = #{role} WHERE id = #{id}
     </update>
 
     <!-- 注销账号：任务由调用方先删，这里只删账号 -->

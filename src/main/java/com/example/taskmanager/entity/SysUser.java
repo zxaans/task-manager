@@ -55,6 +55,27 @@ public class SysUser {
     private Integer status;
 
     /**
+     * 角色：0=普通用户，1=管理员
+     * 取值见 Constants.UserRole；管理员由 ADMIN_USERNAME 启动时提升，不自动建号
+     */
+    @TableField("role")
+    private Integer role;
+
+    /**
+     * 1=必须先改密码才能用其他接口
+     * 管理员重置密码后置位，用户自己改完密码清零
+     */
+    @TableField("must_change_password")
+    private Integer mustChangePassword;
+
+    /**
+     * 恢复码的 SHA-256 十六进制；NULL 表示没有可用恢复码
+     * 明文只在生成时返回一次，永不落库、永不进日志
+     */
+    @TableField("recovery_code_hash")
+    private String recoveryCodeHash;
+
+    /**
      * token 版本号
      * 每次改密码、主动踢下线时 +1；JWT 里的 ver 和它对不上就说明这张 token 过期了
      */

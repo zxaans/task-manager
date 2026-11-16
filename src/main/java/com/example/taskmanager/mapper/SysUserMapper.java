@@ -66,6 +66,16 @@ public interface SysUserMapper {
                       @Param("avatar") String avatar);
 
     /**
+     * 改角色：管理员引导用
+     * 只提升不收回——变量清空不会把权限降回去，收回权限要改库
+     *
+     * @param id   用户ID
+     * @param role 角色值，见 Constants.UserRole
+     * @return 影响行数
+     */
+    int updateRole(@Param("id") Long id, @Param("role") Integer role);
+
+    /**
      * 删除用户（注销账号）
      * 调用方负责先删掉该用户名下的任务，这里只管账号本身
      *

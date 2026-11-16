@@ -57,13 +57,29 @@ public class Constants {
         public static final int REGISTER_DISABLED = 30015;
         public static final int INVITE_CODE_WRONG = 30016;
         public static final int AUTH_SERVICE_UNAVAILABLE = 30017;  // 整条链已作废（改密/注销/禁用/家族到期）
+        public static final int MUST_CHANGE_PASSWORD = 30018;      // 需要先修改密码
+        public static final int ADMIN_REQUIRED = 30019;            // 需要管理员权限
+        public static final int RECOVERY_CODE_INVALID = 30020;     // 用户名或恢复码无效（不区分）
+        public static final int RECOVERY_RATE_LIMITED = 30021;     // 恢复码尝试次数过多
+        public static final int ADMIN_SELF_ACTION = 30022;         // 不能对自己执行该操作
+        public static final int USER_NOT_FOUND = 30023;            // 目标用户不存在
     }
 
     /**
      * 用户状态常量
      */
     public static class UserStatus {
+        public static final int DISABLED = 0;   // 禁用
         public static final int ENABLED = 1;    // 启用
+    }
+
+    /**
+     * 用户角色常量
+     * 对应 sys_user.role；管理员由 ADMIN_USERNAME 在启动时提升，不自动建号
+     */
+    public static class UserRole {
+        public static final int NORMAL = 0;
+        public static final int ADMIN = 1;
     }
 
     /**
