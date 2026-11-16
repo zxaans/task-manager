@@ -475,6 +475,7 @@ public class TaskServiceImpl implements TaskService {
      * 更新当前用户的任务状态
      * 
      * 专门用于状态流转，单独提供接口便于前端调用
+     * 一次性任务已完成可传 0 撤销回待办；循环任务传 2 只盖本期完成章。
      * 
      * @param userId 当前登录用户ID
      * @param id 任务ID
@@ -913,7 +914,7 @@ public class TaskServiceImpl implements TaskService {
      * 状态流转合法性校验
      * 
      * 规则：待办(0) → 进行中(1) → 已完成(2)
-     * 禁止：逆向跳跃、跨级跳跃
+     * 允许：已完成撤销回待办；禁止：已完成直接回进行中、跨级跳跃
      * 
      * @param currentStatus 当前状态
      * @param newStatus 目标状态
@@ -929,7 +930,7 @@ public class TaskServiceImpl implements TaskService {
         boolean valid = switch (currentStatus) {
             case Constants.TaskStatus.TODO -> newStatus == Constants.TaskStatus.DOING;      // 待办只能变进行中
             case Constants.TaskStatus.DOING -> newStatus == Constants.TaskStatus.DONE;      // 进行中只能变已完成
-            case Constants.TaskStatus.DONE -> false;                                        // 已完成不可变更
+            case Constants.TaskStatus.DONE -> newStatus == Constants.TaskStatus.TODO;       // 允许撤销回待办
             default -> false;
         };
 

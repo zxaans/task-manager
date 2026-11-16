@@ -18,11 +18,11 @@ public class ChangePasswordRequest {
 
     @NotBlank(message = "请输入当前密码")
     @Size(max = 64, message = "密码长度不能超过 64 位")
-    @Schema(description = "当前登录密码", example = "admin123")
+    @Schema(description = "当前登录密码", example = "Passw0rd!2026")
     private String oldPassword;
 
     @NotBlank(message = "请输入新密码")
     @Size(min = 8, max = 64, message = "新密码长度需在 8-64 之间")
-    @Schema(description = "新密码，8-64 位，不能和旧密码相同", example = "admin456")
+    @Schema(description = "新密码，8-64 位，需含字母和数字，不能和旧密码相同", example = "Passw0rd!2026")
     private String newPassword;
 }

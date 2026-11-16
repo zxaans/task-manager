@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 @Schema(description = "删除任务请求，仅删除高优先级任务时需要密码")
 public class DeleteTaskRequest {
 
-    @Schema(description = "当前账号的登录密码，删除高优先级任务时必填", example = "admin123")
+    @Schema(description = "当前账号的登录密码，删除高优先级任务时必填", example = "Passw0rd!2026")
     @Size(max = 64, message = "密码长度不能超过 64 位")
     private String password;
 }

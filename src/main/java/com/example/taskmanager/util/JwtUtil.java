@@ -33,6 +33,8 @@ public class JwtUtil {
     /**
      * payload 白名单：只允许身份标识、版本、编号和时间，密码/手机号这类永远不该进来。
      * 签发后立刻校验一遍，防止以后有人顺手加 claim 把敏感字段带进 token。
+     *
+     * 新增 claim 必须同步改这里，否则 generateToken 会抛 IllegalStateException，登录直接 500。
      */
     private static final Set<String> ALLOWED_CLAIMS =
             Set.of("sub", "username", "ver", "jti", "iat", "exp");

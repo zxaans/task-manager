@@ -188,6 +188,7 @@ public class TaskController {
      * 专门用于状态流转，支持：
      *   待办(0) → 进行中(1)
      *   进行中(1) → 已完成(2)
+     *   已完成(2) → 待办(0)（撤销完成）
      * 
      * @param userId 当前登录用户ID
      * @param id 任务ID
@@ -195,7 +196,7 @@ public class TaskController {
      * @return 更新后的任务
      */
     @PutMapping("/{id}/status")
-    @Operation(summary = "更新任务状态", description = "待办→进行中→已完成，不可逆向/跨级跳跃；循环任务传 2 表示本期完成，只写完成记录不改 status")
+    @Operation(summary = "更新任务状态", description = "待办→进行中→已完成；已完成可撤销回待办，不能直接跳到进行中；循环任务传 2 表示本期完成，只写完成记录不改 status")
     public Result<TaskView> updateStatus(
             @RequestAttribute("userId") Long userId,
             @Parameter(description = "任务ID", required = true, example = "1")

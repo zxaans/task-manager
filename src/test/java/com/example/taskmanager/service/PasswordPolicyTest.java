@@ -28,6 +28,7 @@ class PasswordPolicyTest {
     @Test
     void rejectsCommonWeakPasswordIgnoringCase() {
         assertThrows(BusinessException.class, () -> policy.validate("Password1"));
+        assertThrows(BusinessException.class, () -> policy.validate("ADMIN123"));
     }
 
     @Test

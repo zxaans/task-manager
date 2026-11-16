@@ -192,8 +192,11 @@
     if (!password) {
       setError("registerPasswordField", "registerPasswordError", "请输入密码");
       ok = false;
-    } else if (password.length < 6 || password.length > 64) {
-      setError("registerPasswordField", "registerPasswordError", "密码长度需在 6-64 位之间");
+    } else if (password.length < 8 || password.length > 64) {
+      setError("registerPasswordField", "registerPasswordError", "密码长度需在 8-64 位之间");
+      ok = false;
+    } else if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError("registerPasswordField", "registerPasswordError", "密码需同时包含字母和数字");
       ok = false;
     } else {
       setError("registerPasswordField", "registerPasswordError", "");

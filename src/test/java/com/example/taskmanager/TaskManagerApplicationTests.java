@@ -7,6 +7,7 @@ import com.example.taskmanager.dto.TaskStatistics;
 import com.example.taskmanager.mapper.TaskMapper;
 import com.example.taskmanager.service.TaskService;
 import com.example.taskmanager.support.TestTokenBlacklistConfig;
+import com.example.taskmanager.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +17,11 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Spring Boot 集成测试基类
@@ -129,24 +135,23 @@ class TaskManagerApplicationTests {
                 .title("状态流转测试")
                 .build();
         Task created = taskService.create(TEST_USER_ID, task);
-        assert created.getStatus() == 0 : "初始状态应为待办";
+        assertEquals(0, created.getStatus(), "初始状态应为待办");
 
         // When: 待办 -> 进行中
         Task doing = taskService.updateStatus(TEST_USER_ID, created.getId(), 1);
-        assert doing.getStatus() == 1 : "状态应变为进行中";
+        assertEquals(1, doing.getStatus(), "状态应变为进行中");
 
         // When: 进行中 -> 已完成
         Task done = taskService.updateStatus(TEST_USER_ID, doing.getId(), 2);
-        assert done.getStatus() == 2 : "状态应变为已完成";
+        assertEquals(2, done.getStatus(), "状态应变为已完成");
 
-        // Then: 验证不可逆向流转
-        try {
-            taskService.updateStatus(TEST_USER_ID, done.getId(), 1); // 已完成 -> 进行中（非法）
-            assert false : "已完成任务不应能变回进行中";
-        } catch (Exception e) {
-            // 预期抛出业务异常
-            System.out.println("非法流转正确拦截: " + e.getMessage());
-        }
+        // Then: 不可逆向跳到进行中
+        assertThrows(BusinessException.class,
+                () -> taskService.updateStatus(TEST_USER_ID, done.getId(), 1));
+
+        // Then: 允许撤销完成，回到待办
+        Task undone = taskService.updateStatus(TEST_USER_ID, done.getId(), 0);
+        assertEquals(0, undone.getStatus(), "撤销完成后应回到待办");
     }
 
     /**
@@ -164,12 +169,8 @@ class TaskManagerApplicationTests {
         taskService.delete(TEST_USER_ID, created.getId(), null);
 
         // Then: 验证已删除
-        try {
-            taskService.getById(TEST_USER_ID, created.getId());
-            assert false : "已删除任务不应能查询到";
-        } catch (Exception e) {
-            System.out.println("删除后查询正确抛出异常: " + e.getMessage());
-        }
+        assertThrows(BusinessException.class,
+                () -> taskService.getById(TEST_USER_ID, created.getId()));
     }
 
     /**
@@ -204,19 +205,23 @@ class TaskManagerApplicationTests {
      */
     @Test
     void testStatusStatistics() {
-        // Given: 创建不同状态任务
-        taskService.create(TEST_USER_ID, Task.builder().title("待办1").status(0).build());
-        taskService.create(TEST_USER_ID, Task.builder().title("待办2").status(0).build());
-        taskService.create(TEST_USER_ID, Task.builder().title("进行中1").status(1).build());
-        taskService.create(TEST_USER_ID, Task.builder().title("已完成1").status(2).build());
+        // create 会强制把状态写成待办，状态必须靠 updateStatus 流转；直接传 status 是死参数
+        taskService.create(TEST_USER_ID, Task.builder().title("待办1").build());
+        taskService.create(TEST_USER_ID, Task.builder().title("待办2").build());
+        Task doing = taskService.create(TEST_USER_ID, Task.builder().title("进行中1").build());
+        taskService.updateStatus(TEST_USER_ID, doing.getId(), 1);
+        Task done = taskService.create(TEST_USER_ID, Task.builder().title("已完成1").build());
+        taskService.updateStatus(TEST_USER_ID, done.getId(), 1);
+        taskService.updateStatus(TEST_USER_ID, done.getId(), 2);
 
         // When: 查询统计
         TaskStatistics stats = taskService.getStatusStatistics(TEST_USER_ID);
 
         // Then: 验证统计结果
-        assert stats != null : "统计结果不应为空";
-        assert stats.getTodo() >= 2 : "待办数量应至少为2";
-        assert stats.getDoneTotal() >= 1 : "已完成数量应至少为1";
+        assertNotNull(stats, "统计结果不应为空");
+        assertTrue(stats.getTodo() >= 2, "待办数量应至少为2");
+        assertTrue(stats.getDoing() >= 1, "进行中数量应至少为1");
+        assertTrue(stats.getDoneTotal() >= 1, "已完成数量应至少为1");
 
         System.out.println("状态统计: " + stats);
     }

@@ -17,7 +17,7 @@ public class DeleteAccountRequest {
 
     @NotBlank(message = "请输入登录密码")
     @Size(max = 64, message = "密码长度不能超过 64 位")
-    @Schema(description = "当前登录密码", example = "admin123")
+    @Schema(description = "当前登录密码", example = "Passw0rd!2026")
     private String password;
 
     @NotBlank(message = "请输入用户名以确认注销")

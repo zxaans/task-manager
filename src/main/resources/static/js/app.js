@@ -322,6 +322,8 @@
       actions += '<button class="task-action primary" type="button" data-action="start">开始</button>';
     } else if (status === STATUS_DOING) {
       actions += '<button class="task-action primary" type="button" data-action="complete">完成</button>';
+    } else if (status === STATUS_DONE) {
+      actions += '<button class="task-action" type="button" data-action="undo-done">撤销完成</button>';
     }
     actions += '<button class="task-action" type="button" data-action="edit">编辑</button>';
     // 任何状态都能删。高优先级任务弹窗里会多要一次密码，
@@ -562,7 +564,13 @@
     if (trigger) trigger.disabled = true;
     try {
       await TaskApi.tasks.updateStatus(id, status);
-      TaskApi.toast(status === STATUS_DOING ? "任务已开始" : "任务已完成", "success");
+      var doneMsg = status === STATUS_DOING ? "任务已开始"
+        : status === STATUS_DONE ? "任务已完成" : "已撤销完成（原提醒不会恢复）";
+      TaskApi.toast(doneMsg, "success");
+      // 撤销后如果当前页被清空，退一页；只在“已完成”筛选下才会清空
+      if (state.status === STATUS_DONE && state.tasks.size === 1 && state.pageNum > 1) {
+        state.pageNum -= 1;
+      }
       await Promise.all([loadTasks(), loadStats()]);
     } catch (err) {
       if (err.status !== 401) TaskApi.toast(err.message || "状态更新失败", "error");
@@ -580,6 +588,9 @@
     try {
       await TaskApi.tasks.undoCompletion(id);
       TaskApi.toast("已撤销本期完成", "success");
+      if (state.status === STATUS_DONE && state.tasks.size === 1 && state.pageNum > 1) {
+        state.pageNum -= 1;
+      }
       await Promise.all([loadTasks(), loadStats()]);
     } catch (err) {
       if (err.status !== 401) TaskApi.toast(err.message || "撤销失败", "error");
@@ -1117,8 +1128,11 @@
     if (!newPwd) {
       setTaskError("newPasswordField", "newPasswordError", "请输入新密码");
       valid = false;
-    } else if (newPwd.length < 6) {
-      setTaskError("newPasswordField", "newPasswordError", "新密码至少 6 位");
+    } else if (newPwd.length < 8) {
+      setTaskError("newPasswordField", "newPasswordError", "新密码至少 8 位");
+      valid = false;
+    } else if (!/[A-Za-z]/.test(newPwd) || !/[0-9]/.test(newPwd)) {
+      setTaskError("newPasswordField", "newPasswordError", "新密码需同时包含字母和数字");
       valid = false;
     } else if (newPwd.length > 64) {
       setTaskError("newPasswordField", "newPasswordError", "新密码不能超过 64 位");
@@ -1275,6 +1289,8 @@
       changeStatus(id, STATUS_DONE, trigger);
     } else if (action === "undo") {
       undoPeriod(id, trigger);
+    } else if (action === "undo-done") {
+      changeStatus(id, STATUS_TODO, trigger);
     }
   });
 

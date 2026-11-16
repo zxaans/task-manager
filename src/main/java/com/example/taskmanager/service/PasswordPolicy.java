@@ -35,8 +35,10 @@ public class PasswordPolicy {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "密码长度必须在 " + MIN_LENGTH + "-" + MAX_LENGTH + " 位之间");
         }
-        boolean hasLetter = password.chars().anyMatch(Character::isLetter);
-        boolean hasDigit = password.chars().anyMatch(Character::isDigit);
+        // 与前端校验保持一致：只认 ASCII 字母和数字
+        boolean hasLetter = password.chars()
+                .anyMatch(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
+        boolean hasDigit = password.chars().anyMatch(c -> c >= '0' && c <= '9');
         if (!hasLetter || !hasDigit) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "密码必须同时包含字母和数字");
         }
