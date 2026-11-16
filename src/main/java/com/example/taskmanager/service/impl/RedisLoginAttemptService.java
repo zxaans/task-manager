@@ -99,9 +99,9 @@ public class RedisLoginAttemptService implements LoginAttemptService {
     }
 
     private String userKey(String username) {
-        // 数据库用户名是 utf8mb4_unicode_ci（大小写不敏感），这里必须同样归一化：
-        // 否则 Pentest_C 和 pentest_c 是同一个账号，却各占一个限流 key，
-        // 每用户 5 次的上限会被大小写变体放大。
+        // 这里只做 case fold。库是 utf8mb4_unicode_ci，重音、全角、ß 也会被当成同一个账号，
+        // 但登录 DTO 已用 ^[a-zA-Z0-9_]+$ 白名单把这类输入挡在限流之前，
+        // 所以 key 不需要模仿完整的 UCA 权重；见 LoginRequest.username。
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
         return USER_KEY_PREFIX + normalized;
     }
