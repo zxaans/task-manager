@@ -11,8 +11,10 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Date;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -79,5 +81,34 @@ class JwtUtilTest {
                 .compact();
 
         assertEquals("1", newJwtUtil().parseToken(oldToken).getSubject());
+    }
+
+    @Test
+    void generatedTokenOnlyContainsAllowedClaims() {
+        JwtUtil jwtUtil = newJwtUtil();
+        Claims claims = jwtUtil.parseToken(jwtUtil.generateToken(user()));
+
+        // 只允许身份、版本、编号和时间；失败说明有敏感字段被塞进了 payload
+        assertTrue(Set.of("sub", "username", "ver", "jti", "iat", "exp").containsAll(claims.keySet()),
+                "实际 payload 字段: " + claims.keySet());
+    }
+
+    @Test
+    void rejectsTokenCarryingPasswordClaim() {
+        SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        long now = System.currentTimeMillis();
+        String badToken = Jwts.builder()
+                .subject("1")
+                .claim("password", "should-not-be-here")
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + 60_000))
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+
+        JwtUtil jwtUtil = newJwtUtil();
+        Claims claims = jwtUtil.parseToken(badToken);
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> jwtUtil.assertAllowedClaims(claims));
+        assertTrue(ex.getMessage().contains("password"));
     }
 }

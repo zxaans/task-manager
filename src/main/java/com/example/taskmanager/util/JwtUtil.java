@@ -10,6 +10,8 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -27,6 +29,13 @@ public class JwtUtil {
 
     /** HS256 要求密钥至少 256 位，即 32 字节 */
     private static final int MIN_SECRET_BYTES = 32;
+
+    /**
+     * payload 白名单：只允许身份标识、版本、编号和时间，密码/手机号这类永远不该进来。
+     * 签发后立刻校验一遍，防止以后有人顺手加 claim 把敏感字段带进 token。
+     */
+    private static final Set<String> ALLOWED_CLAIMS =
+            Set.of("sub", "username", "ver", "jti", "iat", "exp");
 
     private final SecretKey secretKey;
     private final long expirationMillis;
@@ -56,7 +65,7 @@ public class JwtUtil {
      */
     public String generateToken(SysUser user) {
         Date now = new Date();
-        return Jwts.builder()
+        String token = Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(user.getId()))
                 .claim("username", user.getUsername())
@@ -65,6 +74,9 @@ public class JwtUtil {
                 .expiration(new Date(now.getTime() + expirationMillis))
                 .signWith(secretKey, Jwts.SIG.HS256)
                 .compact();
+        // 防手滑：签发后立刻解析校验，payload 出现白名单外字段就拒绝签发
+        assertAllowedClaims(parseToken(token));
+        return token;
     }
 
     /**
@@ -81,6 +93,19 @@ public class JwtUtil {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /**
+     * 断言 payload 只包含白名单字段。
+     *
+     * 包级可见，测试可以直接构造带敏感字段的 token 验证会被拒。
+     */
+    void assertAllowedClaims(Claims claims) {
+        Set<String> extra = new HashSet<>(claims.keySet());
+        extra.removeAll(ALLOWED_CLAIMS);
+        if (!extra.isEmpty()) {
+            throw new IllegalStateException("JWT payload 含白名单外字段: " + extra);
+        }
     }
 
     /**
