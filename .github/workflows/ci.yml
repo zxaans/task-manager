@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:5.7
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: task_manager
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # 用 docker exec 而不是宿主机 mysql 客户端：runner 上装没装客户端不确定，
+      # service 容器里的一定有。迁移按版本号排序，V10 不能排在 V2 前面。
+      - name: Init schema and migrations
+        run: |
+          docker exec -i ${{ job.services.mysql.id }} \
+            mysql -uroot -proot < src/main/resources/schema.sql
+          for f in $(ls src/main/resources/db/migration/V*.sql | sort -V); do
+            echo "applying $f"
+            docker exec -i ${{ job.services.mysql.id }} \
+              mysql -uroot -proot --default-character-set=utf8mb4 -D task_manager < "$f"
+          done
+
+      # 测试不需要 Redis：@Import(TestTokenBlacklistConfig) 全换成了内存替身。
+      # JWT 密钥由 @TestPropertySource 注入，不依赖本地 .env。
+      - name: Run tests
+        env:
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: mvn -B clean test
+
+      - name: Upload surefire reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
