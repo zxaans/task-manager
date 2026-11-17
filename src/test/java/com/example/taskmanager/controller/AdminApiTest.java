@@ -139,6 +139,43 @@ class AdminApiTest {
     }
 
     @Test
+    void cannotResetOwnRecoveryCode() throws Exception {
+        String adminName = uniqueName();
+        String token = register(adminName);
+        long adminId = userIdOf(token);
+        promote(adminId);
+
+        // 用户给自己换码要验密码，后台给自己换却不验就是绕道，所以这里也要拦
+        mockMvc.perform(post("/admin/users/" + adminId + "/reset-recovery-code")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.ADMIN_SELF_ACTION));
+    }
+
+    @Test
+    void adminCanResetOtherUsersRecoveryCode() throws Exception {
+        String adminName = uniqueName();
+        String adminToken = register(adminName);
+        promote(userIdOf(adminToken));
+
+        String target = uniqueName();
+        long targetId = userIdOf(register(target));
+
+        MvcResult result = mockMvc.perform(post("/admin/users/" + targetId + "/reset-recovery-code")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS))
+                .andReturn();
+        String code = body(result, "$.data.recoveryCode");
+        assertNotNull(code);
+
+        // 新码能用：拿它去匿名重置一次密码
+        mockMvc.perform(post("/auth/recovery/reset")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"" + target + "\",\"recoveryCode\":\"" + code
+                                + "\",\"newPassword\":\"AnotherPass1\"}"))
+                .andExpect(jsonPath("$.code").value(Constants.ErrorCode.SUCCESS));
+    }
+
+    @Test
     void disablingUserShouldKillTheirSessions() throws Exception {
         String adminName = uniqueName();
         String adminToken = register(adminName);

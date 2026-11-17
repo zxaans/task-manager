@@ -124,6 +124,14 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public ResetRecoveryCodeResponse resetRecoveryCode(Long operatorId, Long targetId) {
+        // 跟重置密码同一条规则：不能对自己操作。
+        // 用户在自己资料页换恢复码要验当前密码，管理员在后台给自己换却不验，
+        // 就等于留了一条绕过验密的道。要换自己的码，回工作台走验密那条路。
+        if (operatorId != null && operatorId.equals(targetId)) {
+            throw new BusinessException(Constants.ErrorCode.ADMIN_SELF_ACTION,
+                    "不能重置自己的恢复码，请到工作台「重新生成恢复码」验证密码后操作");
+        }
+
         SysUser target = requireUser(targetId);
 
         String recoveryCode = RecoveryCodeUtil.generate();
