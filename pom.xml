@@ -28,6 +28,10 @@
         <druid.version>1.2.28</druid.version>
         <springdoc.version>2.10.0</springdoc.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <jacoco.version>0.8.12</jacoco.version>
+        <!-- surefire 的 argLine 走属性而不是插件里写死：JaCoCo 要往这里追加
+             -javaagent，写死字面值会把 agent 参数覆盖掉，覆盖率静默变 0 -->
+        <argLine>-ea</argLine>
     </properties>
 
     <dependencies>
@@ -152,11 +156,28 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <configuration>
-                    <!-- 默认不开 -ea，Java assert 会被静默跳过；
-                         TaskManagerApplicationTests 用的是关键字断言，必须打开。 -->
-                    <argLine>-ea</argLine>
-                </configuration>
+                <!-- argLine 不在这里写：见 properties 里的说明，
+                     JaCoCo 要往同一个属性追加 agent 参数 -->
+            </plugin>
+
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
