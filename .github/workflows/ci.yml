@@ -10,12 +10,22 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    # 本地开发是 Asia/Shanghai，runner 默认 UTC。测试里既有 PeriodCalculator.today()
+    # （固定上海时区），也有 LocalDateTime.now()（跟随 JVM 默认时区），不统一时区的话
+    # 凌晨前后跑会出现「差一天」的窗口断言失败。三个地方一起设：job、JVM、MySQL 容器。
+    env:
+      TZ: Asia/Shanghai
+
     services:
       mysql:
         image: mysql:5.7
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: task_manager
+          # 测试从 runner 经端口映射连进来，MySQL 看到的是 docker 网关 IP，
+          # 只给 root@localhost 的话会直接 Access denied
+          MYSQL_ROOT_HOST: '%'
+          TZ: Asia/Shanghai
         ports:
           - 3306:3306
         options: >-
@@ -36,10 +46,12 @@ jobs:
 
       # 用 docker exec 而不是宿主机 mysql 客户端：runner 上装没装客户端不确定，
       # service 容器里的一定有。迁移按版本号排序，V10 不能排在 V2 前面。
+      # 两处都必须带 --default-character-set=utf8mb4：schema.sql 里有中文 INSERT，
+      # 迁移里有中文注释，客户端字符集不对会报 Incorrect string value（本地踩过）。
       - name: Init schema and migrations
         run: |
           docker exec -i ${{ job.services.mysql.id }} \
-            mysql -uroot -proot < src/main/resources/schema.sql
+            mysql -uroot -proot --default-character-set=utf8mb4 < src/main/resources/schema.sql
           for f in $(ls src/main/resources/db/migration/V*.sql | sort -V); do
             echo "applying $f"
             docker exec -i ${{ job.services.mysql.id }} \
@@ -54,9 +66,18 @@ jobs:
           DB_PASSWORD: root
         run: mvn -B clean test
 
+      # always：初始化阶段就挂的话 surefire 报告不存在，上传会跳过；
+      # 测试阶段挂的话能拿到具体哪个用例红了。
       - name: Upload surefire reports
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
           path: target/surefire-reports/
+          if-no-files-found: ignore
+
+      - name: Print failing tests to log
+        if: failure()
+        run: |
+          echo "===== failing test details ====="
+          grep -R -h -A 20 "<<< FAILURE\|<<< ERROR" target/surefire-reports/*.txt 2>/dev/null | head -200 || true
