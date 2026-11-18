@@ -41,6 +41,14 @@ CREATE DATABASE task_manager DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unico
 
 建表脚本在 `src/main/resources/schema.sql`，可以直接执行，也可以启动后按报错提示补。
 
+**跑测试前还要建一个独立的测试库**，一条命令搞定（会提示输入 root 密码）：
+
+```powershell
+.\scripts\init-test-db.ps1
+```
+
+它会建 `task_manager_test`、给应用账号授权、按序执行 `schema.sql` 与 `V1..V11`。测试连的是这个库，不是开发库——两边的数据互不影响。
+
 ### 3. 改配置
 
 编辑 `src/main/resources/application.yml`，把 `spring.datasource.username` / `password` 换成自己的，其余默认即可：
