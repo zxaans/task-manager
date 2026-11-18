@@ -21,7 +21,7 @@ jobs:
         image: mysql:5.7
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: task_manager
+          MYSQL_DATABASE: task_manager_test
           # 测试从 runner 经端口映射连进来，MySQL 看到的是 docker 网关 IP，
           # 只给 root@localhost 的话会直接 Access denied
           MYSQL_ROOT_HOST: '%'
@@ -50,12 +50,15 @@ jobs:
       # 迁移里有中文注释，客户端字符集不对会报 Incorrect string value（本地踩过）。
       - name: Init schema and migrations
         run: |
-          docker exec -i ${{ job.services.mysql.id }} \
-            mysql -uroot -proot --default-character-set=utf8mb4 < src/main/resources/schema.sql
+          # schema.sql 里写死了 CREATE DATABASE task_manager / USE task_manager，
+          # 直接跑会切到开发库名上；这里替换成测试库再执行。
+          sed 's/task_manager/task_manager_test/g' src/main/resources/schema.sql \
+            | docker exec -i ${{ job.services.mysql.id }} \
+              mysql -uroot -proot --default-character-set=utf8mb4
           for f in $(ls src/main/resources/db/migration/V*.sql | sort -V); do
             echo "applying $f"
             docker exec -i ${{ job.services.mysql.id }} \
-              mysql -uroot -proot --default-character-set=utf8mb4 -D task_manager < "$f"
+              mysql -uroot -proot --default-character-set=utf8mb4 -D task_manager_test < "$f"
           done
 
       # 测试不需要 Redis：@Import(TestTokenBlacklistConfig) 全换成了内存替身。
