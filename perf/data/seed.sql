@@ -24,9 +24,9 @@ TRUNCATE TABLE task;
 DELETE FROM sys_user WHERE username LIKE 'perf\_%';
 
 # 数字序列：一次交叉连接生成 1..60000，避免逐行插入
-DROP TEMPORARY TABLE IF EXISTS nums;
-CREATE TEMPORARY TABLE nums (n INT PRIMARY KEY);
-INSERT INTO nums (n)
+DROP TABLE IF EXISTS perf_nums;
+CREATE TABLE perf_nums (n INT PRIMARY KEY);
+INSERT INTO perf_nums (n)
 SELECT @r := @r + 1
 FROM information_schema.columns a
 JOIN information_schema.columns b
@@ -37,7 +37,7 @@ INSERT INTO sys_user (username, password_hash, nickname, status, role, must_chan
 SELECT CONCAT('perf_', n),
        '$2b$10$g1XbQXVGJPUXa4ynPCyygOdTluCLreU9uI3CVEgaGkaQEZW2sH0xG',
        CONCAT('压测用户', n), 1, 0, 0, 0, NULL
-FROM nums
+FROM perf_nums
 WHERE n <= 1003;
 
 # ---------- 3. 重型 A：20,000 条，无循环 ----------
@@ -52,7 +52,7 @@ SELECT @uid_a,
        DATE_SUB(NOW(), INTERVAL (n % 180) DAY),
        NULL,
        NULL
-FROM nums
+FROM perf_nums
 WHERE n <= 20000;
 
 # ---------- 4. 重型 B：50,000 条，无循环（撑 pageNum=500&pageSize=100） ----------
@@ -67,7 +67,7 @@ SELECT @uid_b,
        DATE_SUB(NOW(), INTERVAL (n % 180) DAY),
        NULL,
        NULL
-FROM nums
+FROM perf_nums
 WHERE n <= 50000;
 
 # ---------- 5. 重型 C：20,000 条，其中前 2,000 条是 7 天循环 ----------
@@ -82,7 +82,7 @@ SELECT @uid_c,
        DATE_SUB(NOW(), INTERVAL (n % 180) DAY),
        CASE WHEN n <= 2000 THEN 7 ELSE NULL END,
        CASE WHEN n <= 2000 THEN DATE_SUB(CURDATE(), INTERVAL 175 DAY) ELSE NULL END
-FROM nums
+FROM perf_nums
 WHERE n <= 20000;
 
 # ---------- 6. 普通用户 500 x 200 ----------
@@ -96,7 +96,7 @@ SELECT u.id,
        NULL,
        NULL
 FROM sys_user u
-JOIN nums n ON n.n <= 200
+JOIN perf_nums n ON n.n <= 200
 WHERE CAST(SUBSTRING_INDEX(u.username, '_', -1) AS UNSIGNED) BETWEEN 4 AND 503;
 
 # ---------- 7. 轻量用户 500 x 20 ----------
@@ -110,7 +110,7 @@ SELECT u.id,
        NULL,
        NULL
 FROM sys_user u
-JOIN nums n ON n.n <= 20
+JOIN perf_nums n ON n.n <= 20
 WHERE CAST(SUBSTRING_INDEX(u.username, '_', -1) AS UNSIGNED) BETWEEN 504 AND 1003;
 
 # ---------- 8. 完成记录：循环任务按应用口径铺两个历史窗口 ----------
@@ -122,11 +122,13 @@ SELECT t.id,
        DATE_ADD(t.repeat_anchor_date, INTERVAL (25 - k.n) * t.repeat_interval_days DAY),
        DATE_SUB(NOW(), INTERVAL k.n * 7 DAY)
 FROM task t
-JOIN nums k ON k.n <= 2
+JOIN perf_nums k ON k.n <= 2
 WHERE t.user_id = @uid_c
   AND t.repeat_interval_days IS NOT NULL;
 
-# ---------- 9. 统计信息（不 ANALYZE 的话两轮执行计划可能不同） ----------
+# ---------- 9. 清理辅助表并统计信息（不 ANALYZE 的话两轮执行计划可能不同） ----------
+DROP TABLE IF EXISTS perf_nums;
+
 ANALYZE TABLE task;
 ANALYZE TABLE task_completion;
 ANALYZE TABLE sys_user;
