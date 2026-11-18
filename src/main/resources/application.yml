@@ -118,7 +118,7 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"  # 控制台输出格式
   file:
-    name: logs/task-manager.log                   # 日志文件路径
+    name: ${LOG_FILE_NAME:logs/task-manager.log}  # 压测时指到 NUL 可关掉同步写盘
     max-size: 100MB                               # 单个日志文件最大大小
     max-history: 30                               # 保留天数
 
@@ -146,7 +146,7 @@ task:
     done: 2                                       # 已完成状态码
   # 站内提醒
   reminder:
-    scan-enabled: true
+    scan-enabled: ${TASK_REMINDER_SCAN_ENABLED:true}  # 压测时设 false，避免 15 秒一轮抢连接池
     scan-interval-ms: 15000                       # 扫描间隔：15 秒一轮，比 60 秒更跟手
     batch-size: 100                               # 每轮最多处理多少条
     cleanup:

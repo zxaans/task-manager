@@ -46,3 +46,4 @@ application-local.yml
 
 # ---- 个人复习资料（只留本地，不传远端）----
 docs/面试题整理.md
+perf/results/
