@@ -79,11 +79,14 @@ class SecurityHardeningTest {
     }
 
     @Test
-    void actuatorHealthStaysWhitelisted() throws Exception {
-        // 健康检查是运维探针，必须免登录；具体 200 还是 503 取决于下游组件，
-        // 这里只断言"没被鉴权拦住"，测试不依赖本机 Redis 是否在跑
+    void actuatorHealthIsNoLongerWhitelisted() throws Exception {
+        // 可观测性改造后，Actuator 走独立管理端口 9090（只绑 127.0.0.1），
+        // 主端口的白名单里不再有 /actuator/health：8080 上访问它要么被鉴权拦住，
+        // 要么端点根本不在主上下文里。两种情况都不能匿名拿到健康状态。
         mockMvc.perform(get("/actuator/health"))
-                .andExpect(status().is(org.hamcrest.Matchers.not(401)));
+                .andExpect(status().is(org.hamcrest.Matchers.anyOf(
+                        org.hamcrest.Matchers.is(401),
+                        org.hamcrest.Matchers.is(404))));
     }
 
     @Test

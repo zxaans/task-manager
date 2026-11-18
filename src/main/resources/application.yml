@@ -34,7 +34,7 @@ spring:
   # 数据源配置（使用 Druid 连接池）
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver   # MySQL 8.0+ 驱动类
-    url: jdbc:mysql://localhost:3306/task_manager?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    url: ${DB_URL:jdbc:mysql://localhost:3306/task_manager?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
     # 账号口令只从 .env / 环境变量注入，仓库里不放真实值
     # 专用账号只授权 task_manager 库，root 不参与应用运行
     username: ${DB_USERNAME:task_manager}
@@ -228,6 +228,24 @@ jwt:
     - /swagger-ui/**
     - /v3/api-docs/**
     - /api-docs/**
-    # Actuator 只放健康检查；env / beans / heapdump 等一律要登录
-    - /actuator/health
+    # Actuator 已切到独立管理端口（127.0.0.1:9090），不进应用 Filter 链，
+    # 所以这里不再放 /actuator/health：8080 上访问它会被鉴权拦住
     - /error
+
+# 可观测性：管理端点走独立端口，只绑本机，不进应用 Filter 链
+# 9090 不对外，nginx 也不转发；健康检查用 /healthz 由 nginx 反代到这里
+management:
+  server:
+    port: 9090
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  metrics:
+    distribution:
+      # 分位值靠这个配置，查询时必须带 ?percentiles=0.95
+      percentiles:
+        http.server.requests: 0.5, 0.95, 0.99
+      expiry:
+        http.server.requests: 1m
