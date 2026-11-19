@@ -3,6 +3,7 @@ package com.example.taskmanager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.TestPropertySource;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * 误改会当场红，而不是静默污染。
  */
 @SpringBootTest
+@TestPropertySource(properties = "jwt.secret=test-only-secret-key-0123456789abcdef")
 class DatabaseIsolationTest {
 
     @Autowired
