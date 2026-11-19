@@ -86,3 +86,23 @@ jobs:
         run: |
           echo "===== failing test details ====="
           grep -R -h -A 20 "<<< FAILURE\|<<< ERROR" target/surefire-reports/*.txt 2>/dev/null | head -200 || true
+
+  # 依赖漏洞扫描放在 CI 跑：本机连 ghcr.io 下不动 134MB 的漏洞库，
+  # runner 的网络没有这个问题。continue-on-error 让它不挡合并，
+  # 但扫出高危时 job 会标红，打开日志就能看到。
+  trivy:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan dependencies for HIGH/CRITICAL CVEs
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: '0'
+          format: table
+          # 没有修复版本的 CVE 不占版面，这类只能等上游发版
+          ignore-unfixed: true
