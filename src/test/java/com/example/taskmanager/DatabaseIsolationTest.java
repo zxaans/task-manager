@@ -10,7 +10,8 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 防护断言：测试必须跑在独立库里。
@@ -32,8 +33,13 @@ class DatabaseIsolationTest {
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("SELECT DATABASE()")) {
             rs.next();
-            assertEquals("task_manager_test", rs.getString(1),
+            String database = rs.getString(1);
+            // 只拦「连回开发库」这一种情况：测试库叫 task_manager_test，
+            // 但预演、CI 之类的合法场景可能用 task_manager_8 这种名字，不该被挡住
+            assertNotEquals("task_manager", database,
                     "测试连到开发库了，检查 src/test/resources/application.properties");
+            assertTrue(database.startsWith("task_manager_"),
+                    "测试库名应是 task_manager_ 前缀的独立库，实际是 " + database);
         }
     }
 }
