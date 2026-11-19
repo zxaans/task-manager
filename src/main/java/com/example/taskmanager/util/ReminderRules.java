@@ -70,12 +70,12 @@ public final class ReminderRules {
      * 提前量的取值：绝对上限 7 天，同时不能超过任务自己的周期长度。
      * 每日任务配「提前 2 天」会让提醒点落进上一个窗口，退化成窗口一开就响。
      */
-    public static void checkBeforeRange(Integer minutes, Integer intervalDays) {
+    public static void checkBeforeRange(Integer minutes, int intervalDays) {
         if (minutes == null || minutes < 1 || minutes > Constants.Reminder.MAX_BEFORE_MINUTES) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "提前提醒必须在 1 分钟到 7 天之间");
         }
-        int maxForTask = intervalDays == null ? 0 : intervalDays * Constants.Reminder.MINUTES_PER_DAY;
+        int maxForTask = intervalDays * Constants.Reminder.MINUTES_PER_DAY;
         if (minutes > maxForTask) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "提前提醒不能超过周期长度（" + intervalDays + " 天）");

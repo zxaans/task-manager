@@ -173,12 +173,7 @@ public class TaskServiceImpl implements TaskService {
         FinalState state = computeFinalState(task, exist, hasInterval, clearRepeat);
         checkRemindFinal(task, exist, state, hasInterval, clearRemindAt, clearRemindBefore);
 
-        // 重新开循环时把已完成拉回待办：循环任务的状态只存 0/1
-        if (hasInterval && Integer.valueOf(Constants.TaskStatus.DONE).equals(exist.getStatus())) {
-            task.setStatus(Constants.TaskStatus.TODO);
-        }
-
-        persistUpdate(task, exist, userId, clearRepeat, clearRemindAt, clearRemindBefore, hasInterval);
+        persistUpdate(task, userId, clearRepeat, clearRemindAt, clearRemindBefore, hasInterval, state.remindChanged());
 
         Task updated = taskMapper.selectById(task.getId(), userId);
         log.info("更新任务成功: id={}, userId={}, 周期={}天, 关闭循环={}, 清空提醒={}",
@@ -275,11 +270,15 @@ public class TaskServiceImpl implements TaskService {
         Integer finalStatus = task.getStatus();
         if (hasInterval && Integer.valueOf(Constants.TaskStatus.DONE).equals(exist.getStatus())) {
             finalStatus = Constants.TaskStatus.TODO;
+            // 循环任务的状态只存 0/1：重开循环时把已完成拉回待办，
+            // 写在这里而不是主流程里，保证校验用的最终态和落库写进去的是同一个
+            task.setStatus(Constants.TaskStatus.TODO);
         }
         if (finalStatus == null) {
             finalStatus = exist.getStatus();
         }
-        return new FinalState(finalRepeat, finalIntervalDays, finalStatus);
+        boolean remindChanged = !sameInstant(task.getRemindAt(), exist.getRemindAt());
+        return new FinalState(finalRepeat, finalIntervalDays, finalStatus, remindChanged);
     }
 
     /**
@@ -287,12 +286,11 @@ public class TaskServiceImpl implements TaskService {
      */
     private void checkRemindFinal(Task task, Task exist, FinalState state, boolean hasInterval,
                                   boolean clearRemindAt, boolean clearRemindBefore) {
-        boolean remindChanged = !sameInstant(task.getRemindAt(), exist.getRemindAt());
         if (!clearRemindAt && task.getRemindAt() != null) {
             ReminderRules.checkAbsoluteTarget(state.repeat(), state.done());
             // 只有时间真的变了才要求晚于当前时刻：与旧值相同就原样保留，
             // 否则改个标题也会被过期的回显值卡死
-            if (remindChanged) {
+            if (state.remindChanged()) {
                 ReminderRules.checkAbsoluteTime(task.getRemindAt(), LocalDateTime.now(clock));
             }
         }
@@ -314,8 +312,9 @@ public class TaskServiceImpl implements TaskService {
      * 落库：先更新任务行（拿行锁），再动通知。
      * 顺序反了会看不见扫描事务未提交的新通知。
      */
-    private void persistUpdate(Task task, Task exist, Long userId, boolean clearRepeat,
-                               boolean clearRemindAt, boolean clearRemindBefore, boolean hasInterval) {
+    private void persistUpdate(Task task, Long userId, boolean clearRepeat,
+                               boolean clearRemindAt, boolean clearRemindBefore, boolean hasInterval,
+                               boolean remindChanged) {
         task.setUserId(userId);
         int rows = taskMapper.updateById(task);
         if (rows != 1) {
@@ -331,8 +330,6 @@ public class TaskServiceImpl implements TaskService {
                 throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "关闭循环失败");
             }
         }
-
-        boolean remindChanged = !sameInstant(task.getRemindAt(), exist.getRemindAt());
 
         // 提醒落库
         if (hasInterval || clearRemindAt) {
@@ -357,9 +354,13 @@ public class TaskServiceImpl implements TaskService {
     }
 
     /**
-     * 编辑后的最终态，给提醒校验用。
+     * 编辑后的最终态，给提醒校验和落库共用。
+     *
+     * @param intervalDays 最终区间天数；一次性任务用 0 当哨兵值，
+     *                     读它之前先确认 repeat 为 true，别直接拿去做除法
+     * @param remindChanged 提醒时间相对旧值有没有变；校验和落库都读这一份，避免两处算岔
      */
-    private record FinalState(boolean repeat, int intervalDays, Integer status) {
+    private record FinalState(boolean repeat, int intervalDays, Integer status, boolean remindChanged) {
         boolean done() {
             return Integer.valueOf(Constants.TaskStatus.DONE).equals(status);
         }
