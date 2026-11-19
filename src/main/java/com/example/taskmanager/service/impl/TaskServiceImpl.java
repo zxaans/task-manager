@@ -16,6 +16,7 @@ import com.example.taskmanager.service.TaskService;
 import com.example.taskmanager.service.UserPasswordVerifier;
 import com.example.taskmanager.service.NotificationService;
 import com.example.taskmanager.util.PeriodCalculator;
+import com.example.taskmanager.util.ReminderRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -163,17 +164,46 @@ public class TaskServiceImpl implements TaskService {
     @Override
     public TaskView update(Long userId, Task task, String password, boolean clearRepeat,
                            boolean clearRemindAt, boolean clearRemindBefore) {
-        // 1. 参数校验
+        validateUpdateInput(userId, task);
+        Task exist = requireOwnedTask(userId, task.getId());
+        boolean hasInterval = checkRepeatParams(task, clearRepeat);
+        checkRemindMutual(task, clearRemindAt, clearRemindBefore);
+        checkDowngradePassword(userId, password, task, exist);
+        checkStatusEdit(task, exist);
+        FinalState state = computeFinalState(task, exist, hasInterval, clearRepeat);
+        checkRemindFinal(task, exist, state, hasInterval, clearRemindAt, clearRemindBefore);
+
+        // 重新开循环时把已完成拉回待办：循环任务的状态只存 0/1
+        if (hasInterval && Integer.valueOf(Constants.TaskStatus.DONE).equals(exist.getStatus())) {
+            task.setStatus(Constants.TaskStatus.TODO);
+        }
+
+        persistUpdate(task, exist, userId, clearRepeat, clearRemindAt, clearRemindBefore, hasInterval);
+
+        Task updated = taskMapper.selectById(task.getId(), userId);
+        log.info("更新任务成功: id={}, userId={}, 周期={}天, 关闭循环={}, 清空提醒={}",
+                task.getId(), userId, updated.getRepeatIntervalDays(), clearRepeat, clearRemindAt);
+        return viewOf(updated, PeriodCalculator.today());
+    }
+
+    /**
+     * 编辑请求的入参校验：Controller 的 DTO 注解已经挡过一层，
+     * 这里兜底 Service 被直接调用、或者以后换掉 Controller 的情况。
+     */
+    private void validateUpdateInput(Long userId, Task task) {
         validateUserId(userId);
         if (task == null || task.getId() == null) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "任务ID不能为空");
         }
         validateTaskForUpdate(task);
+    }
 
-        // 2. 校验任务存在且属于当前用户
-        Task exist = requireOwnedTask(userId, task.getId());
-
-        // 3. 周期参数：成对出现，且和"关闭循环"互斥
+    /**
+     * 周期参数：成对出现，且和「关闭循环」互斥。
+     *
+     * @return 本次请求是否在设置循环
+     */
+    private boolean checkRepeatParams(Task task, boolean clearRepeat) {
         boolean hasInterval = task.getRepeatIntervalDays() != null;
         boolean hasAnchor = task.getRepeatAnchorDate() != null;
         if (hasInterval != hasAnchor) {
@@ -187,8 +217,14 @@ public class TaskServiceImpl implements TaskService {
         if (hasInterval) {
             validateRepeatValues(task.getRepeatIntervalDays(), task.getRepeatAnchorDate());
         }
+        return hasInterval;
+    }
 
-        // 3.5 提醒参数自身互斥：一个说设、一个说清，分不清想干什么
+    /**
+     * 提醒参数自身互斥：一个说设、一个说清，分不清想干什么。
+     */
+    private void checkRemindMutual(Task task, boolean clearRemindAt, boolean clearRemindBefore) {
+        ReminderRules.checkFieldsExclusive(task.getRemindAt(), task.getRemindBeforeMinutes());
         if (clearRemindAt && task.getRemindAt() != null) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "清空提醒和设置提醒不能同时提交");
@@ -197,21 +233,25 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "清空提前提醒和设置提前提醒不能同时提交");
         }
-        // 两个提醒字段是两套模型，同请求一起给没意义
-        if (task.getRemindAt() != null && task.getRemindBeforeMinutes() != null) {
-            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                    "提醒时间和提前提醒不能同时设置");
-        }
+    }
 
-        // 4. 高优先级降成低/中要验密码，跟删除高优先级任务是同一把锁。
-        //    往上升、低中互改、不动优先级（null）都不需要。
+    /**
+     * 高优先级降成低/中要验密码，跟删除高优先级任务是同一把锁。
+     * 往上升、低中互改、不动优先级（null）都不需要。
+     */
+    private void checkDowngradePassword(Long userId, String password, Task task, Task exist) {
         if (task.getPriority() != null
                 && task.getPriority() != Constants.TaskPriority.HIGH
                 && Integer.valueOf(Constants.TaskPriority.HIGH).equals(exist.getPriority())) {
             userPasswordVerifier.verify(userId, password);
         }
+    }
 
-        // 5. 状态：编辑是改属性，完成是业务动作，混在一起会让"改个标题"产生写完成记录的副作用
+    /**
+     * 状态编辑：编辑是改属性，完成是业务动作。
+     * 混在一起会让「改个标题」产生写完成记录的副作用。
+     */
+    private void checkStatusEdit(Task task, Task exist) {
         if (task.getStatus() != null && task.getStatus() == Constants.TaskStatus.DONE) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "编辑不能直接把任务改成已完成，请用完成操作");
@@ -219,9 +259,14 @@ public class TaskServiceImpl implements TaskService {
         if (task.getStatus() != null && !task.getStatus().equals(exist.getStatus())) {
             validateStatusTransition(exist.getStatus(), task.getStatus());
         }
+    }
 
-        // 6. 算最终态：本次请求应用完之后，这个任务到底是循环还是一次性、是不是已完成
-        //    互斥校验一律按最终态判，不按请求前的旧态（否则会静默吞掉用户输入）
+    /**
+     * 算最终态：本次请求应用完之后，这个任务到底是循环还是一次性、是不是已完成。
+     *
+     * 互斥校验一律按最终态判，不按请求前的旧态，否则会静默吞掉用户输入。
+     */
+    private FinalState computeFinalState(Task task, Task exist, boolean hasInterval, boolean clearRepeat) {
         boolean finalRepeat = hasInterval
                 || (exist.getRepeatIntervalDays() != null && !clearRepeat);
         int finalIntervalDays = hasInterval
@@ -234,49 +279,43 @@ public class TaskServiceImpl implements TaskService {
         if (finalStatus == null) {
             finalStatus = exist.getStatus();
         }
-        boolean finalDone = Integer.valueOf(Constants.TaskStatus.DONE).equals(finalStatus);
+        return new FinalState(finalRepeat, finalIntervalDays, finalStatus);
+    }
 
-        // 7. 提醒按最终态校验
+    /**
+     * 提醒按最终态校验：循环任务用提前量、一次性用绝对时间，已完成的不设提醒。
+     */
+    private void checkRemindFinal(Task task, Task exist, FinalState state, boolean hasInterval,
+                                  boolean clearRemindAt, boolean clearRemindBefore) {
         boolean remindChanged = !sameInstant(task.getRemindAt(), exist.getRemindAt());
         if (!clearRemindAt && task.getRemindAt() != null) {
-            if (finalRepeat) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                        "循环任务请设置提前提醒，不要用绝对提醒时间");
-            }
-            if (finalDone) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                        "已完成的任务不能设置提醒");
-            }
+            ReminderRules.checkAbsoluteTarget(state.repeat(), state.done());
             // 只有时间真的变了才要求晚于当前时刻：与旧值相同就原样保留，
             // 否则改个标题也会被过期的回显值卡死
-            if (remindChanged && !task.getRemindAt().isAfter(LocalDateTime.now(clock))) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                        "提醒时间必须晚于当前时刻");
+            if (remindChanged) {
+                ReminderRules.checkAbsoluteTime(task.getRemindAt(), LocalDateTime.now(clock));
             }
         }
 
-        // 7.5 循环提前提醒按最终态校验
         if (!clearRemindBefore && task.getRemindBeforeMinutes() != null) {
-            if (!finalRepeat) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                        "一次性任务请设置具体的提醒时间，不要用提前提醒");
-            }
-            validateRemindBefore(task.getRemindBeforeMinutes(), finalIntervalDays);
+            ReminderRules.checkBeforeTarget(state.repeat());
+            ReminderRules.checkBeforeRange(task.getRemindBeforeMinutes(), state.intervalDays());
         }
         // 改区间让存量提前量越界：没传新值也要拒，静默夹取等于替用户改设置
         if (hasInterval && !clearRemindBefore && task.getRemindBeforeMinutes() == null
                 && exist.getRemindBeforeMinutes() != null
-                && exist.getRemindBeforeMinutes() > finalIntervalDays * Constants.Reminder.MINUTES_PER_DAY) {
+                && exist.getRemindBeforeMinutes() > state.intervalDays() * Constants.Reminder.MINUTES_PER_DAY) {
             throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
                     "提前提醒时间超过新的周期长度，请先调整");
         }
+    }
 
-        // 8. 重新开循环时把已完成拉回待办：循环任务的状态只存 0/1
-        if (hasInterval && Integer.valueOf(Constants.TaskStatus.DONE).equals(exist.getStatus())) {
-            task.setStatus(Constants.TaskStatus.TODO);
-        }
-
-        // 9. 先更新任务行（拿行锁），再动通知：顺序反了会看不见扫描事务未提交的新通知
+    /**
+     * 落库：先更新任务行（拿行锁），再动通知。
+     * 顺序反了会看不见扫描事务未提交的新通知。
+     */
+    private void persistUpdate(Task task, Task exist, Long userId, boolean clearRepeat,
+                               boolean clearRemindAt, boolean clearRemindBefore, boolean hasInterval) {
         task.setUserId(userId);
         int rows = taskMapper.updateById(task);
         if (rows != 1) {
@@ -284,7 +323,7 @@ public class TaskServiceImpl implements TaskService {
             throw new BusinessException(Constants.ErrorCode.SYSTEM_ERROR, "更新任务失败");
         }
 
-        // 10. 关循环：动态 SQL 表达不了"置 NULL"，单独一条语句
+        // 关循环：动态 SQL 表达不了「置 NULL」，单独一条语句
         if (clearRepeat) {
             int cleared = taskMapper.clearRepeat(task.getId(), userId);
             if (cleared != 1) {
@@ -293,7 +332,9 @@ public class TaskServiceImpl implements TaskService {
             }
         }
 
-        // 11. 提醒落库
+        boolean remindChanged = !sameInstant(task.getRemindAt(), exist.getRemindAt());
+
+        // 提醒落库
         if (hasInterval || clearRemindAt) {
             // 转循环、用户主动清空：两列一起清，旧提醒作废
             taskMapper.clearReminderAll(task.getId(), userId);
@@ -305,7 +346,7 @@ public class TaskServiceImpl implements TaskService {
         }
         // 时间没变：不动，也不删通知
 
-        // 11.5 循环提前提醒落库
+        // 循环提前提醒落库
         if (clearRepeat || clearRemindBefore) {
             taskMapper.clearRemindBefore(task.getId(), userId);
             notificationService.deleteUnreadForTask(userId, task.getId());
@@ -313,12 +354,15 @@ public class TaskServiceImpl implements TaskService {
             taskMapper.updateRemindBefore(task.getId(), userId, task.getRemindBeforeMinutes());
             // 改档位保留旧通知：它记的是发送那一刻的剩余时间，不是错误信息
         }
+    }
 
-        // 12. 查询最新数据返回
-        Task updated = taskMapper.selectById(task.getId(), userId);
-        log.info("更新任务成功: id={}, userId={}, 周期={}天, 关闭循环={}, 清空提醒={}",
-                task.getId(), userId, updated.getRepeatIntervalDays(), clearRepeat, clearRemindAt);
-        return viewOf(updated, PeriodCalculator.today());
+    /**
+     * 编辑后的最终态，给提醒校验用。
+     */
+    private record FinalState(boolean repeat, int intervalDays, Integer status) {
+        boolean done() {
+            return Integer.valueOf(Constants.TaskStatus.DONE).equals(status);
+        }
     }
 
     /**
@@ -826,47 +870,17 @@ public class TaskServiceImpl implements TaskService {
      * 两者互斥，给错类型直接拒，不能静默忽略。
      */
     private void validateRemindForCreate(Task task) {
+        ReminderRules.checkFieldsExclusive(task.getRemindAt(), task.getRemindBeforeMinutes());
         boolean hasRepeat = task.getRepeatIntervalDays() != null;
 
-        if (task.getRemindAt() != null && task.getRemindBeforeMinutes() != null) {
-            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                    "提醒时间和提前提醒不能同时设置");
-        }
-
         if (task.getRemindAt() != null) {
-            if (hasRepeat) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                        "循环任务请设置提前提醒，不要用绝对提醒时间");
-            }
-            if (!task.getRemindAt().isAfter(LocalDateTime.now(clock))) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR, "提醒时间必须晚于当前时刻");
-            }
+            ReminderRules.checkAbsoluteTarget(hasRepeat, false);
+            ReminderRules.checkAbsoluteTime(task.getRemindAt(), LocalDateTime.now(clock));
         }
 
         if (task.getRemindBeforeMinutes() != null) {
-            if (!hasRepeat) {
-                throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                        "一次性任务请设置具体的提醒时间");
-            }
-            validateRemindBefore(task.getRemindBeforeMinutes(), task.getRepeatIntervalDays());
-        }
-    }
-
-    /**
-     * 循环提前提醒的取值校验
-     *
-     * 绝对上限 7 天，同时不能超过任务自己的区间长度：
-     * 每日任务配「提前 2 天」会让提醒点落进上一个窗口，退化成窗口一开就响。
-     */
-    private void validateRemindBefore(Integer minutes, Integer intervalDays) {
-        if (minutes == null || minutes < 1 || minutes > Constants.Reminder.MAX_BEFORE_MINUTES) {
-            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                    "提前提醒必须在 1 分钟到 7 天之间");
-        }
-        int maxForTask = intervalDays == null ? 0 : intervalDays * Constants.Reminder.MINUTES_PER_DAY;
-        if (minutes > maxForTask) {
-            throw new BusinessException(Constants.ErrorCode.PARAM_ERROR,
-                    "提前提醒不能超过周期长度（" + intervalDays + " 天）");
+            ReminderRules.checkBeforeTarget(hasRepeat);
+            ReminderRules.checkBeforeRange(task.getRemindBeforeMinutes(), task.getRepeatIntervalDays());
         }
     }
 
