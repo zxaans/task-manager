@@ -1,250 +1,134 @@
-# Task Manager · 任务管理 API
+# TaskFlow · 任务管理系统
 
-> Spring Boot 3.2.5 + MyBatis-Plus + MySQL 的任务管理 REST API。
-> 个人学习项目：边学 Spring Boot 边把每一站的原理、真机实验和踩的坑记下来，代码带详细中文注释。
-> 本仓库为私有仓库，需要看源码可以在面试时直接说一声，或者邮件联系。
+[![CI](https://github.com/zxaans/task-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/zxaans/task-manager/actions/workflows/ci.yml)
 
----
+一个用于学习与实战的 Java 后端项目：Spring Boot 3 + MyBatis-Plus + MySQL + Redis，覆盖任务管理、JWT 双 Token 鉴权、周期任务、站内提醒、管理后台，以及可观测性与压测。
 
-## 技术栈（与 `pom.xml` 一一对应）
+## 功能
 
-| 组件 | 版本 | 说明 |
-|------|------|------|
-| Spring Boot | 3.2.5 | starter-parent，JDK 17 基线 |
-| JDK | 17 | `maven.compiler` 目标版本 |
-| MyBatis-Plus | 3.5.5 | 用 `mybatis-plus-spring-boot3-starter`（SB3 专用） |
-| MyBatis | 随 MyBatis-Plus 传递 | XML 映射 + 注解 |
-| MySQL | 服务端 5.7；驱动 `mysql-connector-j` 8.0.33 | 驱动版本 ≠ 数据库版本 |
-| Druid | 1.2.23 | 用 `druid-spring-boot-3-starter`，开启 wall 防火墙 |
-| springdoc-openapi | 2.3.0 | 替代 Springfox，UI 用 `springdoc-openapi-starter-webmvc-ui` |
-| Lombok | 1.18.32 | 少写 getter/setter/构造器 |
-| Spring Validation | BOM 管理 | `@Validated` 参数校验 |
-| Spring Actuator | BOM 管理 | 健康检查 |
-| Knife4j | 已注释，未启用 | Maven 仓库版本问题，暂用 springdoc 原生 UI |
+- **任务**：创建 / 查询 / 修改 / 删除、状态流转、分页筛选、状态统计
+- **周期任务**：锚点 + 间隔计算窗口，支持循环任务与提前提醒
+- **提醒**：站内通知 + PushPlus / Server酱 / 企业微信外推（默认关闭）
+- **认证**：JWT 双 Token，access token 30 分钟，refresh token 走 HttpOnly Cookie 轮换
+- **账号**：注册（可配邀请码）、改密、注销、一次性恢复码、强制改密
+- **限流**：登录 / 二次验密 / 恢复码三套独立限流（用户名 + IP 双维度）
+- **管理后台**：用户列表、重置密码、重置恢复码、禁用 / 启用
+- **可观测性**：Actuator + Micrometer P95 / P99 指标，k6 压测脚本与基线
+- **工程化**：11 个可重放迁移脚本、GitHub Actions CI、Nginx 部署演练
 
----
+## 技术栈
+
+| 类别 | 选型 |
+| --- | --- |
+| 语言 | Java 17 |
+| 框架 | Spring Boot 3.5、Spring MVC、spring-security-crypto |
+| 持久层 | MyBatis-Plus 3.5、MySQL 5.7、Druid |
+| 缓存 | Redis |
+| 鉴权 | JWT（HS256）、HttpOnly Cookie |
+| 文档 | SpringDoc OpenAPI |
+| 测试 | JUnit 5、MockMvc、Surefire |
+| 压测 | k6 |
+| 构建 / 部署 | Maven、GitHub Actions、Nginx |
+
+## 项目亮点
+
+- **双 Token 鉴权**：access token 短时效 + refresh token 轮换，5 秒并发宽限、重放检测、家族作废；注销走 Redis 黑名单，改密用 `token_version` 让旧 token 整体失效。
+- **数据隔离**：SQL 层强制 `user_id` 条件，越权统一返回「资源不存在」，并有多账号越权回归用例。
+- **周期任务**：锚点 + 间隔纯函数计算窗口，不存「下次到期时间」，避免累积漂移。
+- **提醒可靠性**：条件更新 + 唯一键保证「一条提醒只发一次」，单条事务独立执行，毒丸不阻塞整批。
+- **可观测性**：Micrometer 分位指标 + k6 九组场景基线；拆解 SQL 定位两条全表扫描，加覆盖索引后列表 P95 96 → 24.4 ms、QPS 126 → 534。
+- **测试**：263 条自动化测试全绿，覆盖认证、任务、周期、提醒、限流、并发等核心路径。
+- **CI**：GitHub Actions 用 MySQL 5.7 容器跑全量测试，构建与测试环境隔离。
 
 ## 快速开始
 
-### 1. 环境
+### 环境
 
 - JDK 17
-- MySQL 5.7（本地 3306）
-- Maven 3.6+（或者直接用 IDEA 自带的 Maven）
+- MySQL 5.7
+- Redis
+- Maven 3.8+
 
-### 2. 建库建表
+### 1. 建库
 
 ```bash
 mysql -u root -p
 CREATE DATABASE task_manager DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
-建表脚本在 `src/main/resources/schema.sql`，可以直接执行，也可以启动后按报错提示补。
+依次执行 `src/main/resources/schema.sql` 和 `src/main/resources/db/migration/V*.sql`（按版本号顺序，迁移脚本可重复执行）。
 
-**跑测试前还要建一个独立的测试库**，一条命令搞定（会提示输入 root 密码）：
-
-```powershell
-.\scripts\init-test-db.ps1
-```
-
-它会建 `task_manager_test`、给应用账号授权、按序执行 `schema.sql` 与 `V1..V11`。测试连的是这个库，不是开发库——两边的数据互不影响。
-
-### 3. 改配置
-
-编辑 `src/main/resources/application.yml`，把 `spring.datasource.username` / `password` 换成自己的，其余默认即可：
-
-- 端口：`8080`
-- 统一前缀：`/api`（`server.servlet.context-path`）
-- 连接池：Druid，已开 `wall` 防火墙（线上 SQL 里别用 `--` 注释，会被拦）
-
-### 4. 运行
+### 2. 配置
 
 ```bash
-mvn clean compile
+cp .env.example .env
+```
+
+编辑 `.env`：
+
+- `JWT_SECRET`：至少 32 字节，可用 `openssl rand -base64 48` 生成
+- `DB_USERNAME` / `DB_PASSWORD`：数据库账号（建议单独建账号，不要用 root）
+- `COOKIE_SECURE`：HTTPS 环境设为 `true`
+
+### 3. 启动
+
+```bash
+mvn clean package
 mvn spring-boot:run
 ```
 
-或者 IDEA 里直接跑 `TaskManagerApplication`。启动成功后随便调一下：
+应用默认监听 `http://localhost:8080/api`。
 
-```bash
-curl "http://localhost:8080/api/tasks?pageNum=1&pageSize=10"
-```
-
----
-
-## API 文档
-
-springdoc 默认地址（注意路径里是 `index.html`，不是 `swagger-ui.html`）：
-
-| 用途 | 地址 |
-|------|------|
-| Swagger UI | `http://localhost:8080/api/swagger-ui/index.html` |
-| OpenAPI JSON | `http://localhost:8080/api/v3/api-docs` |
-| 健康检查 | `http://localhost:8080/api/actuator/health` |
-
-> 旧的 `/api/swagger-ui.html` 在 SB3 + springdoc 下会 404（本项目实测返回过 500 + 19999），别再用那个地址。
-
----
-
-## 接口列表
-
-统一前缀 `/api`，Controller 上写的是 `/tasks`：
-
-### 认证与账号
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/api/auth/register` | 注册，响应里带一次性恢复码 |
-| POST | `/api/auth/login` | 登录 |
-| POST | `/api/auth/refresh` | 用 HttpOnly Cookie 换新 token |
-| POST | `/api/auth/logout` | 退出，作废 refresh 链 |
-| GET | `/api/auth/me` | 当前用户（含 `role`、`mustChangePassword`） |
-| POST | `/api/auth/recovery/reset` | 用恢复码重置密码（匿名） |
-| POST | `/api/auth/recovery-code` | 重新生成恢复码（要验当前密码） |
-
-### 管理后台
-
-需要管理员权限（`ADMIN_USERNAME` 指向的账号在启动时被提升）；非管理员返回 `403 + 30019`。
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/api/admin/users` | 用户列表（`pageNum`/`pageSize`/`keyword`/`status`） |
-| POST | `/api/admin/users/{id}/reset-password` | 返回一次性临时密码，对方下次登录必须改密 |
-| POST | `/api/admin/users/{id}/reset-recovery-code` | 返回一次性新恢复码 |
-| PUT | `/api/admin/users/{id}/status` | 启用 / 禁用 |
-
-### 任务
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/api/tasks` | 创建任务 |
-| GET | `/api/tasks` | 分页查询（`pageNum`/`pageSize`/`status`） |
-| GET | `/api/tasks/{id}` | 查询单个 |
-| PUT | `/api/tasks/{id}` | 更新任务 |
-| DELETE | `/api/tasks/{id}` | 删除任务 |
-| PUT | `/api/tasks/{id}/status` | 更新状态 |
-| GET | `/api/tasks/statistics` | 各状态数量统计 |
-
-示例：
-
-```bash
-curl -X POST http://localhost:8080/api/tasks \
-  -H "Content-Type: application/json" \
-  -d '{"title":"学习 MyBatis-Plus","description":"看完分页插件源码","priority":1}'
-
-curl "http://localhost:8080/api/tasks?pageNum=1&pageSize=10&status=0"
-
-curl -X PUT "http://localhost:8080/api/tasks/1/status?status=1"
-```
-
----
-
-## 响应格式与错误码
-
-成功（HTTP 200）：
-
-```json
-{ "code": 0, "message": "success", "data": { } }
-```
-
-失败（HTTP 200，业务错误靠 code 区分；未知异常才走 500）：
-
-```json
-{ "code": 20001, "message": "任务不存在: 999", "data": null }
-```
-
-| code | 含义 |
-|------|------|
-| 0 | 成功 |
-| 10001 | 参数校验失败 |
-| 10002 | 资源不存在 |
-| 19999 | 系统内部错误（兜底） |
-| 20001 | 任务不存在 |
-| 20002 | 任务状态非法 |
-| 20003 | 任务标题不能为空 |
-
----
-
-## 数据库与状态机
-
-表结构见 `src/main/resources/schema.sql`：`task` 表，`status` 用 `TINYINT`（0 待办 / 1 进行中 / 2 已完成），`priority` 用 `TINYINT`（0 低 / 1 中 / 2 高），`status` 和 `create_time` 建了索引。
-
-状态流转规则（代码里由 `canStart()` 之类的领域方法兜着）：
-
-- 只能正向：待办(0) → 进行中(1) → 已完成(2)
-- 不能跨级，也不能倒退
-- 已完成为终态，不能再改
-- 只有待办状态的任务允许删除
-
----
-
-## 测试
-
-`src/test/java/.../TaskManagerApplicationTests.java` 里是 8 个集成测试方法，直接连本地 MySQL 跑，所以要先建库建表：
-
-```
-testCreateTask / testGetTaskById / testUpdateTask / testStatusTransition
-testDeleteTask / testPageQuery / testStatusStatistics / testMapperDirect
-```
+### 4. 测试
 
 ```bash
 mvn test
-mvn test -Dtest=TaskManagerApplicationTests
 ```
 
-`testStatusTransition` 覆盖正向、跨级、倒退三种情况；`testMapperDirect` 是绕过 Service 直接验证 Mapper 的对照实验。
+测试默认连接 `task_manager_test` 库，与开发库隔离；初始化脚本见 `scripts/init-test-db.ps1`（Windows）。
 
----
+## API
 
-## 项目结构
+统一前缀 `/api`，统一响应体：
 
-```
-task-manager/
-├── pom.xml
-├── docs/                              # 学习过程文档（见下方「学习文档」）
-│   ├── 学习日志.md
-│   ├── 现场实验手册.md
-│   └── 面试题整理.md                  # 本地保留，已 gitignore
-├── src/
-│   ├── main/
-│   │   ├── java/com/example/taskmanager/
-│   │   │   ├── TaskManagerApplication.java
-│   │   │   ├── common/        Result、PageResult
-│   │   │   ├── config/        MyBatisPlusConfig
-│   │   │   ├── constant/      Constants（状态、错误码）
-│   │   │   ├── controller/    TaskController
-│   │   │   ├── entity/        Task
-│   │   │   ├── exception/     BusinessException、GlobalExceptionHandler
-│   │   │   ├── mapper/        TaskMapper
-│   │   │   └── service/       TaskService、impl/TaskServiceImpl
-│   │   └── resources/
-│   │       ├── application.yml
-│   │       ├── schema.sql
-│   │       └── mapper/TaskMapper.xml
-│   └── test/java/com/example/taskmanager/
-│       └── TaskManagerApplicationTests.java
-└── README.md
+```json
+{ "code": 0, "message": "success", "data": {} }
 ```
 
----
+主要端点：
 
-## 学习文档
+| 模块 | 端点 |
+| --- | --- |
+| 认证 | `POST /auth/register`、`POST /auth/login`、`POST /auth/refresh`、`POST /auth/logout` |
+| 账号 | `GET /auth/me`、`POST /auth/recovery-code`、`POST /auth/recovery/reset` |
+| 任务 | `GET/POST /tasks`、`GET/PUT/DELETE /tasks/{id}`、`PUT /tasks/{id}/status` |
+| 统计 | `GET /tasks/statistics` |
+| 管理 | `GET /admin/users`、`POST /admin/users/{id}/reset-password`、`PUT /admin/users/{id}/status` |
 
-- [`docs/学习日志.md`](docs/学习日志.md) —— 7 站的完整学习记录，每站一张原理图和错题本
-- [`docs/现场实验手册.md`](docs/现场实验手册.md) —— 真机实验：掐 mapper-locations、分页两条 SQL、not_null 静默跳过、Bean 生命周期 13 步、AOP 代理位置、Druid wall 实测
-- `docs/面试题整理.md` —— 只留本地，没进仓库（`.gitignore` 里挡着），面试前自己翻
+接口文档默认关闭，需要时设置 `SPRINGDOC_ENABLED=true`，访问 `/doc.html`。
 
----
+## 目录结构
 
-## 踩坑记录
+```
+src/main/java/com/example/taskmanager/
+├── config/        配置（MyBatis-Plus、密码策略、代理信任）
+├── controller/    认证、任务、管理后台
+├── service/       业务逻辑与 Redis 限流 / 黑名单
+├── mapper/        MyBatis-Plus Mapper
+├── entity/        数据库实体
+├── dto/           请求 / 响应 DTO
+├── filter/        JWT、安全响应头、请求体大小
+├── component/     提醒扫描、Token 清理
+└── common/        统一响应、异常处理
+```
 
-1. **starter 用错版本会报 `factoryBeanObjectType`**：SB2 专用的 `mybatis-plus-boot-starter` 会带 `mybatis-spring 2.1.2`，和 Spring 6.1 不兼容；必须换 `mybatis-plus-spring-boot3-starter`，Druid 同理换 `druid-spring-boot-3-starter`。
-2. **Druid wall 拦注释**：SQL 里的 `--` 注释会被 `comment not allow` 拦下，还会连带吃掉后面的 `LIMIT`（分页失效）甚至 `WHERE`（险些全表更新）。统一改用 `<!-- -->`。
-3. **Swagger 地址换了**：SB3 + springdoc 是 `/swagger-ui/index.html`，旧地址 404/500。
-4. **Knife4j 没启用**：依赖注释着，原因在 `pom.xml` 里写着（Maven 仓库版本问题），等版本理顺再开。
+## 文档
 
----
+- [`docs/学习日志.md`](docs/学习日志.md)：按知识点记录的实现过程与踩坑
+- [`docs/现场实验手册.md`](docs/现场实验手册.md)：可复现的本地实验步骤
+- [`docs/部署计划.md`](docs/部署计划.md)：Nginx + 公网部署与验证清单
+- [`docs/superpowers/`](docs/superpowers/)：各模块的设计稿与实施计划
 
-## 许可证
+## License
 
-MIT License，见 `LICENSE`。
+[Unlicense](LICENSE)（公共领域）
